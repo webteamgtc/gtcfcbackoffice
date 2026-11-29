@@ -30,7 +30,7 @@ import { AnimatePresence, MotionConfig, motion, useSpring, useTransform } from '
 import Logo from './Logo';
 import { checkContact, submitApplication, uploadApplicationFile } from '@/app/actions/application';
 import {
-  AGREEMENT_TEXT, DECLARATIONS, EMPTY_APPLICATION, EMPTY_SHAREHOLDER, e164, ID_TYPES, MAX_SHAREHOLDERS, OPTIONS, STEPS, STEP_FIELDS, appropriateness, asksPreviousEmployment,
+  AGREEMENT_TEXT, DECLARATIONS, EMPTY_APPLICATION, EMPTY_SHAREHOLDER, e164, ID_TYPES, MAX_SHAREHOLDERS, OPTIONS, STEPS, STEP_FIELDS, appropriateness, asksFinancial, asksPreviousEmployment,
   asksWork, classification, declarationText, firstStepWithError, isCorporate, needsBackSide, stepsFor, validateAll, validateStep
 } from '@/lib/application';
 import { COUNTRIES, DEFAULT_COUNTRY, SELECTABLE_COUNTRIES, countryByCode } from '@/lib/countries';
@@ -75,10 +75,10 @@ const SCREENS = [
   { id: 'address', step: stepOf('address'), Icon: HomeIcon, minutes: 2, title: 'Proof of address', text: 'Upload a recent utility bill or bank statement and enter the address shown on it.', cheer: 'Almost halfway' },
   {
     id: 'q-work', flow: 'work', step: stepOf('questionnaire'), part: 0, Icon: BriefcaseIcon, minutes: 1, title: 'Education and employment', text: 'A few questions about your background, as required by our compliance obligations.', cheer: 'Halfway there',
-    fields: ['education', 'employment', 'industry', 'industryOther', 'employmentLevel', 'occupation', 'occupationOther', 'employer', 'previousEmployment', 'experienceYears']
+    fields: ['education', 'employment', 'industry', 'industryOther', 'employmentLevel', 'employmentLevelOther', 'occupation', 'occupationOther', 'employer', 'previousEmployment', 'experienceYears']
   },
   {
-    id: 'q-financial', flow: 'financial', step: stepOf('questionnaire'), part: 1, Icon: WalletIcon, minutes: 1, title: 'Financial and investment profile', text: 'Choose the options that describe you best (amounts in USD).', cheer: 'Keep going',
+    id: 'q-financial', flow: 'financial', when: asksFinancial, step: stepOf('questionnaire'), part: 1, Icon: WalletIcon, minutes: 1, title: 'Financial and investment profile', text: 'Choose the options that describe you best (amounts in USD).', cheer: 'Keep going',
     fields: ['income', 'liquidAssets', 'initialDeposit', 'sourceOfWealth', 'sourceOfWealthOther', 'sourceOfFunds', 'sourceOfFundsOther']
   },
   {
@@ -103,11 +103,11 @@ const SCREENS = [
   { id: 'license', step: stepOf('license'), Icon: FileIcon, minutes: 1, title: 'Business license', text: 'Upload the company’s trade or business license.', cheer: 'Nearly done' },
   { id: 'corporateAgreement', step: stepOf('corporateAgreement'), Icon: PenIcon, minutes: 1, title: 'Client agreement (corporate)', text: 'Please confirm to sign the agreement for the company electronically.', cheer: 'Last step' }
 ];
-const partsOf = (step) => SCREENS.filter((s) => s.step === step).length;
 /** The screens of the steps this client goes through (hidden steps and, for individuals, corporate steps left out). */
 const screensFor = (values) => {
   const keys = stepsFor(values).map((s) => s.key);
-  return SCREENS.filter((s) => keys.includes(STEPS[s.step].key));
+  // `when`: a screen that only applies to some answers (the financial profile is skipped by students)
+  return SCREENS.filter((s) => keys.includes(STEPS[s.step].key) && (!s.when || s.when(values)));
 };
 const fieldsOf = (screen) => screen.fields ?? STEP_FIELDS[STEPS[screen.step].key];
 
@@ -242,6 +242,9 @@ export default function LiveApplicationForm() {
   };
 
   const screens = screensFor(values);
+  // "part 2 of 3": counted among the screens this client really sees (a student skips the financial part)
+  const partsOf = (step) => screens.filter((s) => s.step === step).length;
+  const partNo = (s) => screens.filter((x) => x.step === s.step).indexOf(s);
   const steps = stepsFor(values);
   const current = screens[screen];
   const stepIndex = current.step; // index in STEPS
@@ -1072,7 +1075,7 @@ export default function LiveApplicationForm() {
     <p className="ap-meta">
       <span>
         Step {position(stepIndex) + 1} of {steps.length}
-        {current.part != null && ` · part ${current.part + 1} of ${partsOf(current.step)}`}
+        {current.part != null && ` · part ${partNo(current) + 1} of ${partsOf(current.step)}`}
       </span>
       <span>
         <ClockIcon /> About {minutesLeft} min left
@@ -1407,9 +1410,9 @@ export default function LiveApplicationForm() {
                       <span className="ap-journey-text">
                         <strong>{s.title}</strong>
                         {partsOf(g) > 1 && state === 'current' && (
-                          <span className="ap-parts" aria-label={`Part ${current.part + 1} of ${partsOf(g)}`}>
+                          <span className="ap-parts" aria-label={`Part ${partNo(current) + 1} of ${partsOf(g)}`}>
                             {Array.from({ length: partsOf(g) }, (_, p) => (
-                              <i key={p} className={p < current.part ? 'done' : p === current.part ? 'on' : ''} />
+                              <i key={p} className={p < partNo(current) ? 'done' : p === partNo(current) ? 'on' : ''} />
                             ))}
                           </span>
                         )}

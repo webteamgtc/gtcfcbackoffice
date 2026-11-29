@@ -123,6 +123,11 @@ export const PROFESSIONAL_ASSETS = '1,100,000 or more';
 export const asksWork = (v) => ['Employed', 'Self-Employed', 'Retired'].includes(v?.employment);
 /** Students skip previous employment too (straight to the financial profile). */
 export const asksPreviousEmployment = (v) => Boolean(v?.employment) && v.employment !== 'Student';
+/**
+ * Students skip the whole "Financial and investment profile" part (income, liquid assets, initial deposit, source of
+ * wealth, source of funds). Unemployed and homemakers skip the work questions and go straight to previous employment.
+ */
+export const asksFinancial = (v) => v?.employment !== 'Student';
 export const isPep = (v) => Boolean(v?.pepStatus) && v.pepStatus !== 'No';
 
 /**
@@ -182,7 +187,9 @@ export const DECLARATIONS = [
   { key: 'declData', text: 'I consent to data sharing, including for credit referencing purposes and that my personal data will be processed in accordance with UAE Federal Law No. 45/2021.' },
   { key: 'declConflict', optional: true, text: 'I hereby declare that I have no actual, potential or perceived conflict of interest with GTC, including through affiliation or employment with GTC, a regulatory body or financial institution; holding a position as an officer, director or shareholder (10% or more) in a listed or regulated company; or being a current or former Politically Exposed Person (PEP) or affiliated with a PEP, or a Public Official.' },
   { key: 'declConvictions', text: 'I have never been convicted of any offence of money laundering, fraud, bribery or corruption or any other criminal offence or subject to ongoing regulatory or legal action(s).' },
-  { key: 'declUnsuitable', text: 'I understand that GTC may determine that an introduction or financial product is unsuitable or inappropriate for me and may decline to proceed accordingly. If I choose to proceed following such notification, I acknowledge that GTC will record my insistence and proceed on that basis only.' }
+  { key: 'declUnsuitable', text: 'I understand that GTC may determine that an introduction or financial product is unsuitable or inappropriate for me and may decline to proceed accordingly. If I choose to proceed following such notification, I acknowledge that GTC will record my insistence and proceed on that basis only.' },
+  { key: 'declOwnInitiative', text: 'I confirm that I approached GTCFX on my own initiative and of my own free will. GTCFX has not contacted, solicited, marketed or advertised its products or services to me, and does not directly distribute its products or services in my country of residence.' },
+  { key: 'declLocalLaws', text: 'I understand that the laws or regulations of my country of residence may restrict or prohibit residents from opening trading accounts with foreign brokers. By proceeding with my application to GTCFX, I confirm that I understand the implications and risks of doing so, and that I am solely responsible for ensuring compliance with the laws and regulations of my country of residence.' }
 ];
 
 /** The text the client confirmed for one declaration (the outcome-dependent ones use the client's answers). */
@@ -257,6 +264,7 @@ export const EMPTY_APPLICATION = {
   industry: '',
   industryOther: '',
   employmentLevel: '',
+  employmentLevelOther: '', // asked when the level is "Other"
   occupation: '', // job title
   occupationOther: '',
   employer: '',
@@ -325,7 +333,7 @@ export const STEP_FIELDS = {
   identity: ['nationality', 'idType', 'idFront', 'idBack', 'idLastName', 'idFirstName', 'idNumber'],
   address: ['poaFile', 'poaCountry', 'postalCode', 'address', 'proofDate'],
   questionnaire: [
-    'education', 'employment', 'industry', 'industryOther', 'employmentLevel', 'occupation', 'occupationOther', 'employer', 'previousEmployment',
+    'education', 'employment', 'industry', 'industryOther', 'employmentLevel', 'employmentLevelOther', 'occupation', 'occupationOther', 'employer', 'previousEmployment',
     'experienceYears', 'income', 'liquidAssets', 'initialDeposit', 'sourceOfWealth', 'sourceOfWealthOther', 'sourceOfFunds', 'sourceOfFundsOther',
     'expertKnowledge', 'regulatedEmployment', 'investmentPurpose', 'investmentPurposeOther', 'investmentExperience', 'independentExperience',
     'usCitizen', 'taxResident', 'taxCountry', 'tin', 'pepStatus'
@@ -343,7 +351,7 @@ export const STEP_FIELDS = {
 /** Index of the first step that has one of `errors`' fields (-1 when none). */
 export const firstStepWithError = (errors) => STEPS.findIndex((s) => STEP_FIELDS[s.key].some((k) => errors[k]));
 
-const LIMITS = { phoneToken: 2000, emailToken: 2000, flatNumber: 50, buildingName: 150, streetAddress: 300, city: 100, regAddress: 300, repAddress: 300, address: 300, idNumber: 40, postalCode: 20, tin: 40, employer: 120, previousEmployment: 120, industryOther: 120, occupationOther: 120, sourceOfWealthOther: 200, sourceOfFundsOther: 200, investmentPurposeOther: 200 };
+const LIMITS = { phoneToken: 2000, emailToken: 2000, flatNumber: 50, buildingName: 150, streetAddress: 300, city: 100, regAddress: 300, repAddress: 300, address: 300, idNumber: 40, postalCode: 20, tin: 40, employer: 120, previousEmployment: 120, industryOther: 120, employmentLevelOther: 120, occupationOther: 120, sourceOfWealthOther: 200, sourceOfFundsOther: 200, investmentPurposeOther: 200 };
 
 /** Trimmed copy of the values (from a plain object or FormData). */
 export function readApplication(src) {
@@ -484,17 +492,21 @@ export function validateStep(key, v) {
       oneOf(e, v, 'industry', OPTIONS.industry, 'Please choose your industry.');
       if (v.industry === 'Other') need(e, v, 'industryOther', 'Please describe your industry.');
       oneOf(e, v, 'employmentLevel', OPTIONS.employmentLevel, 'Please choose your employment level.');
+      if (v.employmentLevel === 'Other') need(e, v, 'employmentLevelOther', 'Please describe your employment level.');
       oneOf(e, v, 'occupation', OPTIONS.occupation, 'Please choose your job title.');
       if (v.occupation === 'Other') need(e, v, 'occupationOther', 'Please enter your job title.');
       oneOf(e, v, 'experienceYears', OPTIONS.experienceYears, 'Please choose your years of working experience.');
     }
-    oneOf(e, v, 'income', OPTIONS.income, 'Please choose your estimated annual income.');
-    oneOf(e, v, 'liquidAssets', OPTIONS.liquidAssets, 'Please choose your investible and liquid assets.');
-    oneOf(e, v, 'initialDeposit', OPTIONS.initialDeposit, 'Please choose your initial deposit range.');
-    oneOf(e, v, 'sourceOfWealth', OPTIONS.sourceOfWealth, 'Please choose the source of your wealth.');
-    if (v.sourceOfWealth === 'Other') need(e, v, 'sourceOfWealthOther', 'Please specify the source of your wealth.');
-    oneOf(e, v, 'sourceOfFunds', OPTIONS.sourceOfFunds, 'Please choose the source of your funds.');
-    if (v.sourceOfFunds === 'Other') need(e, v, 'sourceOfFundsOther', 'Please specify the source of your funds.');
+    // students skip this whole part
+    if (asksFinancial(v)) {
+      oneOf(e, v, 'income', OPTIONS.income, 'Please choose your estimated annual income.');
+      oneOf(e, v, 'liquidAssets', OPTIONS.liquidAssets, 'Please choose your investible and liquid assets.');
+      oneOf(e, v, 'initialDeposit', OPTIONS.initialDeposit, 'Please choose your initial deposit range.');
+      oneOf(e, v, 'sourceOfWealth', OPTIONS.sourceOfWealth, 'Please choose the source of your wealth.');
+      if (v.sourceOfWealth === 'Other') need(e, v, 'sourceOfWealthOther', 'Please specify the source of your wealth.');
+      oneOf(e, v, 'sourceOfFunds', OPTIONS.sourceOfFunds, 'Please choose the source of your funds.');
+      if (v.sourceOfFunds === 'Other') need(e, v, 'sourceOfFundsOther', 'Please specify the source of your funds.');
+    }
     yesNo('expertKnowledge', 'Please answer this question.');
     yesNo('regulatedEmployment', 'Please answer this question.');
     oneOf(e, v, 'investmentPurpose', OPTIONS.investmentPurpose, 'Please choose the purpose of your investment.');

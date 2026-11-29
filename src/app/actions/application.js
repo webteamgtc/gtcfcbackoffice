@@ -9,7 +9,7 @@ import { BRAND } from '@/lib/brand';
 import { storeSignedAgreements } from '@/lib/signedAgreement';
 import { requestIp } from '@/lib/clientIp';
 import {
-  AGREEMENT_TEXT, DECLARATIONS, FILE_FIELDS, STEPS, appropriateness, asksPreviousEmployment, asksWork, classification, declarationText, e164, emailError,
+  AGREEMENT_TEXT, DECLARATIONS, FILE_FIELDS, STEPS, appropriateness, asksFinancial, asksPreviousEmployment, asksWork, classification, declarationText, e164, emailError,
   firstStepWithError, isCorporate, isPep, needsBackSide, readApplication, showsStep, validateAll, validateStep
 } from '@/lib/application';
 import { assessRisk } from '@/lib/riskAssessment';
@@ -21,6 +21,7 @@ import { assessRisk } from '@/lib/riskAssessment';
  */
 function questionnaireJson(v) {
   const work = asksWork(v);
+  const money = asksFinancial(v); // students skip the financial profile: nothing is kept for it
   const pick = (k, when = true) => (when && v[k] ? v[k] : null);
   return {
     version: 'Individual Client Onboarding - CAT5 - Final',
@@ -30,6 +31,7 @@ function questionnaireJson(v) {
       industry: pick('industry', work),
       industryOther: pick('industryOther', work && v.industry === 'Other'),
       employmentLevel: pick('employmentLevel', work),
+      employmentLevelOther: pick('employmentLevelOther', work && v.employmentLevel === 'Other'),
       jobTitle: pick('occupation', work),
       jobTitleOther: pick('occupationOther', work && v.occupation === 'Other'),
       employer: pick('employer', work),
@@ -37,13 +39,13 @@ function questionnaireJson(v) {
       yearsOfWorkingExperience: pick('experienceYears', work)
     },
     financialAndInvestmentProfile: {
-      annualIncomeUsd: pick('income'),
-      liquidAssetsUsd: pick('liquidAssets'),
-      initialDepositUsd: pick('initialDeposit'),
-      sourceOfWealth: pick('sourceOfWealth'),
-      sourceOfWealthOther: pick('sourceOfWealthOther', v.sourceOfWealth === 'Other'),
-      sourceOfFunds: pick('sourceOfFunds'),
-      sourceOfFundsOther: pick('sourceOfFundsOther', v.sourceOfFunds === 'Other'),
+      annualIncomeUsd: pick('income', money),
+      liquidAssetsUsd: pick('liquidAssets', money),
+      initialDepositUsd: pick('initialDeposit', money),
+      sourceOfWealth: pick('sourceOfWealth', money),
+      sourceOfWealthOther: pick('sourceOfWealthOther', money && v.sourceOfWealth === 'Other'),
+      sourceOfFunds: pick('sourceOfFunds', money),
+      sourceOfFundsOther: pick('sourceOfFundsOther', money && v.sourceOfFunds === 'Other'),
       expertKnowledge: pick('expertKnowledge'),
       regulatedEmploymentLast2Years: pick('regulatedEmployment'),
       investmentPurpose: pick('investmentPurpose'),
@@ -259,8 +261,8 @@ export async function submitApplication(input) {
       employer: questionnaire && work ? v.employer || null : null,
       previousEmployment: questionnaire && asksPreviousEmployment(v) ? v.previousEmployment || null : null,
       experienceYears: questionnaire && work ? v.experienceYears : null,
-      income: questionnaire ? v.income : null,
-      sourceOfFunds: questionnaire ? (v.sourceOfFunds === 'Other' ? `Other: ${v.sourceOfFundsOther}` : v.sourceOfFunds) : null,
+      income: questionnaire && asksFinancial(v) ? v.income : null,
+      sourceOfFunds: questionnaire && asksFinancial(v) ? (v.sourceOfFunds === 'Other' ? `Other: ${v.sourceOfFundsOther}` : v.sourceOfFunds) : null,
       investmentExperience: questionnaire ? v.investmentExperience : null,
       marketExperience: null, // replaced by the independent product experience question (in `questionnaire`)
       usCitizen: questionnaire ? v.usCitizen : null,
