@@ -239,13 +239,13 @@ export default async function ApplicationPage({ params }) {
                 <Field label="Education">{text(app.education)}</Field>
                 <Field label="Employment">{text(app.employment)}</Field>
                 <Field label="Industry">{withOther(app.industry, app.industryOther)}</Field>
-                <Field label="Employment level">{text(qe.employmentLevel)}</Field>
+                <Field label="Employment level">{withOther(qe.employmentLevel, qe.employmentLevelOther)}</Field>
                 <Field label="Job title">{withOther(app.occupation, app.occupationOther)}</Field>
                 <Field label="Employer">{text(app.employer)}</Field>
                 <Field label="Previous employment">{text(app.previousEmployment)}</Field>
                 <Field label="Years of experience">{text(app.experienceYears)}</Field>
               </Section>
-              <Section title="Financial and investment profile" hint="Questionnaire, part 2 of 4 · amounts in USD">
+              <Section title="Financial and investment profile" hint="Questionnaire, part 2 of 4 · amounts in USD" empty={app.employment === 'Student' ? 'Not asked: the client is a student.' : ''}>
                 <Field label="Annual income">{text(app.income)}</Field>
                 <Field label="Liquid assets">{text(qf.liquidAssetsUsd)}</Field>
                 <Field label="Initial deposit">{text(qf.initialDepositUsd)}</Field>
@@ -271,7 +271,7 @@ export default async function ApplicationPage({ params }) {
             <Field label="Education">{text(app.education)}</Field>
             <Field label="Employment">{text(app.employment)}</Field>
             <Field label="Industry">{withOther(app.industry, app.industryOther)}</Field>
-            {q && <Field label="Employment level">{text(qe.employmentLevel)}</Field>}
+            {q && <Field label="Employment level">{withOther(qe.employmentLevel, qe.employmentLevelOther)}</Field>}
             <Field label={q ? 'Job title' : 'Occupation'}>{withOther(app.occupation, app.occupationOther)}</Field>
             <Field label="Employer">{text(app.employer)}</Field>
             <Field label="Previous employment">{text(app.previousEmployment)}</Field>

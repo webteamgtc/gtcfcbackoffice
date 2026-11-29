@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import CountrySelect from './CountrySelect';
 import { SELECTABLE_COUNTRIES } from '@/lib/countries';
-import { OPTIONS, asksPreviousEmployment, asksWork, validateStep } from '@/lib/application';
+import { OPTIONS, asksFinancial, asksPreviousEmployment, asksWork, validateStep } from '@/lib/application';
 import { AlertIcon, ArrowRightIcon, CheckIcon, XIcon } from './icons';
 import { countryByCode } from '@/lib/countries';
 
@@ -34,7 +34,7 @@ export const FLOW = {
       id: 'industry', type: 'list', when: asksWork, other: 'industryOther', otherTitle: 'Please specify your industry',
       title: (v) => (retired(v) ? 'Which industry did you work in before you retired?' : 'Which industry do you work in?'), options: OPTIONS.industry
     },
-    { id: 'employmentLevel', type: 'choice', when: asksWork, title: (v) => (retired(v) ? 'What was your level before you retired?' : 'What is your employment level?'), options: OPTIONS.employmentLevel },
+    { id: 'employmentLevel', type: 'choice', when: asksWork, other: 'employmentLevelOther', otherTitle: 'Please specify your employment level', title: (v) => (retired(v) ? 'What was your level before you retired?' : 'What is your employment level?'), options: OPTIONS.employmentLevel },
     {
       id: 'occupation', type: 'list', when: asksWork, other: 'occupationOther', otherTitle: 'Please specify your job title',
       title: (v) => (retired(v) ? 'What was your job title?' : 'Which best describes your job title?'), options: OPTIONS.occupation
@@ -47,14 +47,14 @@ export const FLOW = {
     { id: 'experienceYears', type: 'choice', cols: 3, when: asksWork, title: 'How many years of working experience do you have?', options: OPTIONS.experienceYears }
   ],
   financial: [
-    { id: 'income', type: 'choice', cols: 2, title: 'What is your estimated annual income?', help: 'In US dollars.', options: OPTIONS.income },
+    { id: 'income', type: 'choice', cols: 2, when: asksFinancial, title: 'What is your estimated annual income?', help: 'In US dollars.', options: OPTIONS.income },
     {
-      id: 'liquidAssets', type: 'choice', cols: 2, title: 'What are your investible and liquid assets?', options: OPTIONS.liquidAssets,
+      id: 'liquidAssets', type: 'choice', cols: 2, when: asksFinancial, title: 'What are your investible and liquid assets?', options: OPTIONS.liquidAssets,
       help: 'In US dollars. Real estate (excluding your primary residence), financial assets and investments, cash savings and other assets of value.'
     },
-    { id: 'initialDeposit', type: 'choice', cols: 2, title: 'How much do you plan to deposit at the start?', help: 'Your initial deposit range, in US dollars.', options: OPTIONS.initialDeposit },
-    { id: 'sourceOfWealth', type: 'choice', cols: 2, title: 'How did you build your wealth?', help: 'Your source of wealth.', options: OPTIONS.sourceOfWealth, other: 'sourceOfWealthOther', otherTitle: 'Please specify the source of your wealth' },
-    { id: 'sourceOfFunds', type: 'choice', cols: 2, title: 'Where will the money you invest come from?', help: 'Your source of funds.', options: OPTIONS.sourceOfFunds, other: 'sourceOfFundsOther', otherTitle: 'Please specify the source of your funds' }
+    { id: 'initialDeposit', type: 'choice', cols: 2, when: asksFinancial, title: 'How much do you plan to deposit at the start?', help: 'Your initial deposit range, in US dollars.', options: OPTIONS.initialDeposit },
+    { id: 'sourceOfWealth', type: 'choice', cols: 2, when: asksFinancial, title: 'How did you build your wealth?', help: 'Your source of wealth.', options: OPTIONS.sourceOfWealth, other: 'sourceOfWealthOther', otherTitle: 'Please specify the source of your wealth' },
+    { id: 'sourceOfFunds', type: 'choice', cols: 2, when: asksFinancial, title: 'Where will the money you invest come from?', help: 'Your source of funds.', options: OPTIONS.sourceOfFunds, other: 'sourceOfFundsOther', otherTitle: 'Please specify the source of your funds' }
   ],
   experience: [
     { id: 'expertKnowledge', type: 'yesno', title: 'Do you have expert knowledge and experience in investment and the associated risk?', options: OPTIONS.yesNo },
@@ -77,6 +77,12 @@ export const FLOW = {
     }
   ]
 };
+
+// every question with an "Other" option must open a text box for it (`other`): flagged while developing
+if (process.env.NODE_ENV !== 'production') {
+  for (const [part, questions] of Object.entries(FLOW))
+    for (const q of questions) if (q.options?.includes('Other') && !q.other) console.error(`[questionnaire] "${q.id}" (${part}) has an "Other" option but no text field`);
+}
 
 const ADVANCE_MS = 340; // a picked card shows its tick before the next question slides in
 const SPRING = { type: 'spring', stiffness: 420, damping: 34 };
@@ -360,5 +366,5 @@ export function flowAnswers(values) {
       if (q.other && values[q.id] === 'Other' && values[q.other]) answer = `Other: ${values[q.other]}`;
       return { id: q.id, question: titleOf(q, values), answer };
     })
-  }));
+  })).filter((g) => g.rows.length); // a part the client skipped (students: the financial profile) is not listed
 }

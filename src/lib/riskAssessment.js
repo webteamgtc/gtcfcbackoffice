@@ -10,12 +10,13 @@
 //   Occupation         employed / retired: industry score × 0.1 (executive / board), 0.075 (senior manager), 0.05 (other);
 //                      self-employed: industry score × 0.1; student Medium 6; unemployed / homemaker High 12
 //   Source of income   salary, savings / investments Low 3 · pension Medium 6 · inheritance / gift, other High 12
+//                      (students are not asked: no factor, no "not answered" penalty)
 // Automatic overrides from the matrix: Financial Services, unemployed, homemaker → HIGH and manual review; casinos and
 // "Other" (free text) → manual review. Our additions, so nothing risky opens an account unseen: a PEP, a job title the
 // occupation list flags "High – EDD" or "Other", an unconfirmed conflict-of-interest declaration, and any High total
 // also need a compliance review before the MAX account is opened.
 import { countryRisk, restrictedRegion, COUNTRY_RISK_VERSION } from '@/lib/countryRisk';
-import { asksWork, isPep } from '@/lib/application';
+import { asksFinancial, asksWork, isPep } from '@/lib/application';
 
 export const RISK_VERSION = `GTC Risk Rating Matrix (draft for compliance approval) · ${COUNTRY_RISK_VERSION}`;
 
@@ -125,9 +126,10 @@ export function assessRisk(v) {
     const industryRating = INDUSTRY_RISK[v.industry] ?? 'High';
     const selfEmployed = employment === 'Self-Employed';
     const level = selfEmployed ? null : (v.employmentLevel ?? '');
+    const levelText = level === 'Other' && v.employmentLevelOther ? `Other: ${v.employmentLevelOther}` : level;
     const weight = selfEmployed ? 0.1 : (LEVEL_WEIGHT[level] ?? 0.1);
     const industry = v.industry === 'Other' && v.industryOther ? `Other: ${v.industryOther}` : v.industry;
-    add('Occupation', `${employment}${level ? `, ${level}` : ''} · ${industry || '—'}`, industryRating, SCORE[industryRating], weight);
+    add('Occupation', `${employment}${levelText ? `, ${levelText}` : ''} · ${industry || '—'}`, industryRating, SCORE[industryRating], weight);
     const o = INDUSTRY_OVERRIDE[v.industry];
     if (o) {
       reasons.push(o.reason);
@@ -148,17 +150,19 @@ export function assessRisk(v) {
     reasons.push('Employment status not answered');
   }
 
-  // source of income (the source of funds question)
-  const funds = FUNDS[v.sourceOfFunds];
-  if (funds) {
-    const answer = v.sourceOfFunds === 'Other' && v.sourceOfFundsOther ? `Other: ${v.sourceOfFundsOther}` : v.sourceOfFunds;
-    add('Source of income', `${answer} (${funds.as})`, funds.rating, SCORE[funds.rating], 0.1);
-    if (funds.review) reasons.push(`Source of funds: ${answer} (free text explanation to be reviewed)`);
-  } else {
-    add('Source of income', 'Not answered', 'High', 12, 0.1);
-    reasons.push('Source of funds not answered');
+  // source of income (the source of funds question); students are not asked it, so it is left out of their rating
+  if (asksFinancial(v)) {
+    const funds = FUNDS[v.sourceOfFunds];
+    if (funds) {
+      const answer = v.sourceOfFunds === 'Other' && v.sourceOfFundsOther ? `Other: ${v.sourceOfFundsOther}` : v.sourceOfFunds;
+      add('Source of income', `${answer} (${funds.as})`, funds.rating, SCORE[funds.rating], 0.1);
+      if (funds.review) reasons.push(`Source of funds: ${answer} (free text explanation to be reviewed)`);
+    } else {
+      add('Source of income', 'Not answered', 'High', 12, 0.1);
+      reasons.push('Source of funds not answered');
+    }
+    if (v.sourceOfWealth === 'Other') reasons.push(`Source of wealth: Other${v.sourceOfWealthOther ? `: ${v.sourceOfWealthOther}` : ''} (free text explanation to be reviewed)`);
   }
-  if (v.sourceOfWealth === 'Other') reasons.push(`Source of wealth: Other${v.sourceOfWealthOther ? `: ${v.sourceOfWealthOther}` : ''} (free text explanation to be reviewed)`);
 
   // the conflict-of-interest declaration is the one the client may leave unticked
   if (v.declConflict === false) reasons.push('The client did not confirm the conflict-of-interest declaration');
