@@ -294,6 +294,7 @@ export default async function AdminDashboard({ searchParams }) {
                     <th>Country</th>
                     <th>Submitted</th>
                     <th>Verification</th>
+                    <th>Risk</th>
                     <th aria-label="Open" />
                   </tr>
                 </thead>
@@ -328,6 +329,17 @@ export default async function AdminDashboard({ searchParams }) {
                         </td>
                         <td>
                           <StatusPill tone={v.tone}>{v.label}</StatusPill>
+                        </td>
+                        <td>
+                          {/* the risk rating from the questionnaire (already in the row); "review" while compliance has to approve */}
+                          {r.riskRating ? (
+                            <span className="ad-risk-cell">
+                              <span className={`ad-risk-dot is-${String(r.riskRating).toLowerCase()}`}>{r.riskRating}</span>
+                              {Boolean(r.riskReview) && !r.riskReviewedAt && <StatusPill tone="warn">Review</StatusPill>}
+                            </span>
+                          ) : (
+                            <span className="ad-muted">—</span>
+                          )}
                         </td>
                         <td className="ad-right">
                           <span className="ad-open" aria-hidden="true">
