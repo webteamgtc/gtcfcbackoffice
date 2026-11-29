@@ -19,14 +19,7 @@ export const BRAND = {
   ],
   // signed by corporate clients in their last step (2.8)
   corporateAgreement: { title: 'Client Agreement (Corporate)', url: '' },
-  // the documents of the "I have read, understood and agree…" declaration (declarations step). Set each `url` to the
-  // page in the legal section of the website (a full https link); without one the title is shown without a link.
-  legalDocuments: [
-    { title: 'Client Agreement GTC (Introducer)', url: '/client-agreement.pdf' },
-    { title: 'Risk Disclosure Statement', url: '' },
-    { title: 'Privacy Policy', url: '' },
-    { title: 'Cookie Policy', url: '' },
-    { title: 'Conflict of Interest Policy', url: '' },
-    { title: 'Complaints Handling Policy', url: '' }
-  ]
+  // the "I have read, understood and agree to be bound by the terms of the following documents" declaration (declarations
+  // step) links to this page of the website, which lists all the legal documents; it opens in a new tab
+  legalDocumentsUrl: 'https://www.gtcfx.com/en-ae/legal-documents'
 };

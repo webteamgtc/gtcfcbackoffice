@@ -129,8 +129,7 @@
 .ap .declare.is-on { border-color: rgba(21, 122, 82, 0.45); background: #f3fbf6; box-shadow: 0 0 0 1px rgba(21, 122, 82, 0.2) inset; }
 .ap .declare.is-on .declare-box { border-color: var(--ok); background: var(--ok); color: #fff; transform: scale(1.08); }
 .ap .declare strong { font-size: 15px; }
-.declare-docs { margin: 8px 0 0 56px; padding: 0; list-style: disc; display: grid; gap: 4px; font-size: 13px; }
-.declare-docs a { color: var(--brand); font-weight: 600; }
+.declare-link { color: var(--brand); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 
 /* classification / appropriateness outcome (declarations step) */
 .assess { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -139,7 +138,7 @@
 .assess-item strong { font-size: 17px; color: var(--navy); }
 .assess-item span { font-size: 12.5px; color: #4b5563; }
 .assess-item.is-warn { border-color: #f1d9a8; background: #fff8eb; }
-@media (max-width: 640px) { .assess { grid-template-columns: 1fr; } .declare-docs { margin-left: 16px; } }
+@media (max-width: 640px) { .assess { grid-template-columns: 1fr; } }
 
 /* ------------------------------------------------------------ agreements and signature */
 
