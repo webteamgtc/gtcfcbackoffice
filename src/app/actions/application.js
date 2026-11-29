@@ -8,7 +8,58 @@ import { phoneKey, verifyOtp } from '@/lib/otpStore';
 import { BRAND } from '@/lib/brand';
 import { storeSignedAgreements } from '@/lib/signedAgreement';
 import { requestIp } from '@/lib/clientIp';
-import { AGREEMENT_TEXT, FILE_FIELDS, STEPS, e164, emailError, firstStepWithError, isCorporate, needsBackSide, readApplication, showsStep, validateAll, validateStep } from '@/lib/application';
+import {
+  AGREEMENT_TEXT, DECLARATIONS, FILE_FIELDS, STEPS, appropriateness, asksPreviousEmployment, asksWork, classification, declarationText, e164, emailError,
+  firstStepWithError, isCorporate, isPep, needsBackSide, readApplication, showsStep, validateAll, validateStep
+} from '@/lib/application';
+import { assessRisk } from '@/lib/riskAssessment';
+
+/**
+ * The questionnaire as the client answered it, kept as JSON with the application (client_applications.questionnaire):
+ * every answer by field, so later changes to the questions don't change what this client was asked. The TIN is left
+ * out (it is stored encrypted on its own); questions skipped by the client's employment status are null.
+ */
+function questionnaireJson(v) {
+  const work = asksWork(v);
+  const pick = (k, when = true) => (when && v[k] ? v[k] : null);
+  return {
+    version: 'Individual Client Onboarding - CAT5 - Final',
+    educationAndEmployment: {
+      education: pick('education'),
+      employment: pick('employment'),
+      industry: pick('industry', work),
+      industryOther: pick('industryOther', work && v.industry === 'Other'),
+      employmentLevel: pick('employmentLevel', work),
+      jobTitle: pick('occupation', work),
+      jobTitleOther: pick('occupationOther', work && v.occupation === 'Other'),
+      employer: pick('employer', work),
+      previousEmployment: pick('previousEmployment', asksPreviousEmployment(v)),
+      yearsOfWorkingExperience: pick('experienceYears', work)
+    },
+    financialAndInvestmentProfile: {
+      annualIncomeUsd: pick('income'),
+      liquidAssetsUsd: pick('liquidAssets'),
+      initialDepositUsd: pick('initialDeposit'),
+      sourceOfWealth: pick('sourceOfWealth'),
+      sourceOfWealthOther: pick('sourceOfWealthOther', v.sourceOfWealth === 'Other'),
+      sourceOfFunds: pick('sourceOfFunds'),
+      sourceOfFundsOther: pick('sourceOfFundsOther', v.sourceOfFunds === 'Other'),
+      expertKnowledge: pick('expertKnowledge'),
+      regulatedEmploymentLast2Years: pick('regulatedEmployment'),
+      investmentPurpose: pick('investmentPurpose'),
+      investmentPurposeOther: pick('investmentPurposeOther', v.investmentPurpose === 'Other'),
+      tradingExperience: pick('investmentExperience'),
+      independentProductExperience: pick('independentExperience')
+    },
+    taxAndPep: {
+      usCitizenOrTaxResident: pick('usCitizen'),
+      taxResident: pick('taxResident'),
+      taxCountry: pick('taxCountry', v.taxResident === 'Yes'),
+      tinProvided: Boolean(v.taxResident === 'Yes' && v.tin),
+      pepStatus: pick('pepStatus')
+    }
+  };
+}
 
 
 /**
@@ -152,7 +203,14 @@ export async function submitApplication(input) {
     const identity = shows('identity');
     const address = shows('address');
     const questionnaire = shows('questionnaire');
+    const declarations = shows('declarations');
+    const work = asksWork(v);
     const agreedAt = now.toISOString();
+    // the risk rating, client classification and appropriateness are worked out here, never taken from the browser
+    const risk = questionnaire ? assessRisk(v) : null;
+    if (risk?.reject) return { step: STEP_INDEX.personal, errors: { country: "Sorry, we can't accept this application." } };
+    const classified = questionnaire ? classification(v) : null;
+    const appropriate = questionnaire ? appropriateness(v) : null;
     // 2.5 (and 2.8) what was signed and when
     signedAgreements = [
       ...BRAND.agreements.map((a, i) => ({ title: a.title, url: a.url || null, declaration: a.declaration || AGREEMENT_TEXT, accepted: Boolean(v[`agreement${i + 1}`]), read: Boolean(v[`agreement${i + 1}Read`]), acceptedAt: agreedAt })),
@@ -191,23 +249,34 @@ export async function submitApplication(input) {
       postalCode: address ? v.postalCode : null,
       address: address ? v.address : null,
       proofDate: address ? v.proofDate || null : null,
-      // 2.4 questionnaire
+      // 2.4 questionnaire: the main answers in their own columns (back office, MAX), all of them in `questionnaire`
       education: questionnaire ? v.education : null,
       employment: questionnaire ? v.employment : null,
-      industry: questionnaire ? v.industry : null,
-      industryOther: questionnaire && v.industry === 'Other' ? v.industryOther : null,
-      occupation: questionnaire ? v.occupation : null,
-      occupationOther: questionnaire && v.occupation === 'Other' ? v.occupationOther : null,
-      employer: questionnaire ? v.employer || null : null,
-      previousEmployment: questionnaire ? v.previousEmployment || null : null,
-      experienceYears: questionnaire ? v.experienceYears : null,
+      industry: questionnaire && work ? v.industry : null,
+      industryOther: questionnaire && work && v.industry === 'Other' ? v.industryOther : null,
+      occupation: questionnaire && work ? v.occupation : null, // job title
+      occupationOther: questionnaire && work && v.occupation === 'Other' ? v.occupationOther : null,
+      employer: questionnaire && work ? v.employer || null : null,
+      previousEmployment: questionnaire && asksPreviousEmployment(v) ? v.previousEmployment || null : null,
+      experienceYears: questionnaire && work ? v.experienceYears : null,
       income: questionnaire ? v.income : null,
-      sourceOfFunds: questionnaire ? v.sourceOfFunds : null,
+      sourceOfFunds: questionnaire ? (v.sourceOfFunds === 'Other' ? `Other: ${v.sourceOfFundsOther}` : v.sourceOfFunds) : null,
       investmentExperience: questionnaire ? v.investmentExperience : null,
-      marketExperience: questionnaire ? v.marketExperience : null,
+      marketExperience: null, // replaced by the independent product experience question (in `questionnaire`)
       usCitizen: questionnaire ? v.usCitizen : null,
-      tinEncrypted: questionnaire && v.tin ? encryptField(v.tin) : null,
-      pep: questionnaire ? (v.pep ? 1 : 0) : null,
+      tinEncrypted: questionnaire && v.taxResident === 'Yes' && v.tin ? encryptField(v.tin) : null,
+      pep: questionnaire ? (isPep(v) ? 0 : 1) : null, // 1: declared not a PEP (as before); the answer is pepStatus
+      questionnaire: questionnaire ? JSON.stringify(questionnaireJson(v)) : null,
+      // declarations: the text each one had for this client, and whether it was confirmed
+      declarations: declarations ? JSON.stringify(DECLARATIONS.map((d) => ({ key: d.key, text: declarationText(d, v), accepted: Boolean(v[d.key]), acceptedAt: v[d.key] ? agreedAt : null }))) : null,
+      clientClassification: classified?.value ?? null,
+      appropriate: appropriate ? (appropriate.appropriate ? 1 : 0) : null,
+      riskScore: risk?.score ?? null,
+      riskRating: risk?.rating ?? null,
+      riskReview: risk ? (risk.manualReview ? 1 : 0) : null,
+      riskAssessment: risk ? JSON.stringify({ ...risk, classification: classified, appropriateness: appropriate, assessedAt: agreedAt }) : null,
+      riskReviewedAt: null, // a resubmitted application is assessed (and reviewed) again
+      riskReviewedBy: null,
       agreements: JSON.stringify(signedAgreements),
       // 2.6–2.7 corporate clients
       company: corporate
@@ -255,6 +324,8 @@ export async function submitApplication(input) {
         }
       }
     }
+
+    if (risk) console.info(`[application] ${reference}: risk ${risk.rating} (${risk.score})${risk.manualReview ? ', compliance review needed' : ''}`);
 
     // the files now belong to the client (document type as Sumsub names it; the ID photos use the chosen ID type)
     for (const k of wanted) {

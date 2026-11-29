@@ -67,6 +67,24 @@ if (!colInfo.some((c) => c.name === 'streetAddress')) add.push("ADD COLUMN stree
 if (!colInfo.some((c) => c.name === 'city')) add.push("ADD COLUMN city VARCHAR(100) NULL COMMENT 'Residential address: city / emirate' AFTER streetAddress");
 if (!colInfo.some((c) => c.name === 'accountType')) add.push("ADD COLUMN accountType VARCHAR(20) NULL COMMENT 'individual | corporate' AFTER agreements");
 if (!colInfo.some((c) => c.name === 'company')) add.push("ADD COLUMN company JSON NULL COMMENT 'Corporate clients: company details, authorised person, shareholders, license' AFTER accountType");
+// questionnaire as JSON, declarations, client classification / appropriateness and the risk rating
+const RISK_COLUMNS = [
+  ['questionnaire', "JSON NULL COMMENT 'All questionnaire answers as given (src/app/actions/application.js)'"],
+  ['declarations', "JSON NULL COMMENT 'Declarations step: text shown and whether confirmed'"],
+  ['clientClassification', "VARCHAR(20) NULL COMMENT 'Professional | Retail'"],
+  ['appropriate', "TINYINT(1) NULL COMMENT 'Appropriateness assessment: 1 appropriate, 0 not appropriate (client insisted)'"],
+  ['riskScore', "DECIMAL(6,3) NULL COMMENT 'Total weightage of the risk matrix (src/lib/riskAssessment.js)'"],
+  ['riskRating', "VARCHAR(10) NULL COMMENT 'Low | Medium | High'"],
+  ['riskReview', "TINYINT(1) NULL COMMENT '1: compliance review needed before the MAX account is opened'"],
+  ['riskAssessment', "JSON NULL COMMENT 'Factors, scores, reasons for review'"],
+  ['riskReviewedAt', 'DATETIME NULL'],
+  ['riskReviewedBy', 'VARCHAR(254) NULL']
+];
+let after = 'pep';
+for (const [name, def] of RISK_COLUMNS) {
+  if (!colInfo.some((c) => c.name === name)) add.push(`ADD COLUMN ${name} ${def} AFTER ${after}`);
+  after = name;
+}
 if (add.length) {
   await conn.query(`ALTER TABLE client_applications ${add.join(', ')}`);
   console.log(`client_applications: ${add.map((a) => a.split(' ')[2]).join(', ')} added`);

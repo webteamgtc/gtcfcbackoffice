@@ -19,7 +19,9 @@ const STATES = {
 };
 const MAX_ATTEMPTS = 5;
 
-export default function MaxAccount({ applicationId, max, approved, emailedAt, updatedAt }) {
+export default function MaxAccount({ applicationId, max, approved: verified, riskHold, emailedAt, updatedAt }) {
+  // a client the risk matrix sent to compliance review waits for that approval (Risk assessment card)
+  const approved = verified && !riskHold;
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState('');
@@ -92,7 +94,9 @@ export default function MaxAccount({ applicationId, max, approved, emailedAt, up
             </button>
           )
         ) : (
-          <small className="ad-muted">Available once the client is verified by Shufti Pro.</small>
+          <small className="ad-muted">
+            {verified && riskHold ? 'Available once the compliance review is approved (Risk assessment).' : 'Available once the client is verified by Shufti Pro.'}
+          </small>
         )}
         {error && <small className="ad-error-text"> {error}</small>}
       </div>

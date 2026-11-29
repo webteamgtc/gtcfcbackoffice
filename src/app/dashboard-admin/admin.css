@@ -217,6 +217,12 @@
 .ad-files strong, .ad-agreements strong { display: block; font-size: 14px; }
 .ad-files small, .ad-agreements small { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .ad-agreements li { padding: 11px 13px; border: 1px solid var(--line); border-radius: 14px; background: #fbfcff; display: grid; gap: 2px; }
+.ad-declarations, .ad-reasons { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 13px; line-height: 1.45; }
+.ad-declarations li { display: grid; grid-template-columns: 16px 1fr; gap: 8px; align-items: start; }
+.ad-declarations li svg { margin-top: 3px; color: var(--ok); }
+.ad-declarations li.is-off svg { color: var(--bad); }
+.ad-reasons li { padding-left: 14px; position: relative; color: #5c3500; }
+.ad-reasons li::before { content: ''; position: absolute; left: 0; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--bad); }
 .ad-tick { font-size: 12px; font-weight: 700; color: var(--bad); }
 .ad-tick.is-yes { color: var(--ok); }
 

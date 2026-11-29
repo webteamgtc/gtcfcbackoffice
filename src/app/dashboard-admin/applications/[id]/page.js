@@ -11,6 +11,7 @@ import Icon from '../../Icon';
 import { ago, avatarTone, countryLabel, dateOnly, dateTime, docTypeLabel, fileSize, fullName, initials, phoneLabel } from '../../format';
 import MaxAccount from './MaxAccount';
 import RevealField from './RevealField';
+import RiskReview from './RiskReview';
 
 export const dynamic = 'force-dynamic';
 
@@ -84,7 +85,7 @@ export default async function ApplicationPage({ params }) {
   const rep = co?.authorisedPerson;
   const anyOf = (...keys) => keys.some((k) => app[k] != null && app[k] !== '');
   const noAddress = !anyOf('poaCountry', 'postalCode', 'address', 'proofDate');
-  const noFinancial = !anyOf('education', 'employment', 'industry', 'occupation', 'employer', 'income', 'sourceOfFunds', 'investmentExperience', 'marketExperience', 'usCitizen', 'pep') && !app.hasTin;
+  const noFinancial = !anyOf('education', 'employment', 'industry', 'occupation', 'employer', 'income', 'sourceOfFunds', 'investmentExperience', 'marketExperience', 'usCitizen', 'pep', 'questionnaire') && !app.hasTin;
 
   // the review checklist under the name: one glance tells what is done and what is missing
   const vs = verification?.status ?? 'not_started';
@@ -98,9 +99,21 @@ export default async function ApplicationPage({ params }) {
     { icon: 'file', label: 'Documents on file', state: fileCount ? 'ok' : 'todo', note: fileCount ? `${fileCount} ${fileCount === 1 ? 'file' : 'files'}` : 'None yet' }
   ];
   const stateIcon = { ok: 'check', warn: 'clock', bad: 'x', todo: 'minus' };
+  // the questionnaire (JSON) and its outcome; `pep` = 1 means the client declared they are NOT a PEP
+  const q = app.questionnaire;
+  const qe = q?.educationAndEmployment ?? {};
+  const qf = q?.financialAndInvestmentProfile ?? {};
+  const qt = q?.taxAndPep ?? {};
+  const pepStatus = qt.pepStatus ?? (app.pep === 1 ? 'No (declared)' : app.pep === 0 ? 'Yes' : null);
+  const isPep = Boolean(pepStatus) && !/^no/i.test(pepStatus);
+  const risk = app.riskAssessment;
+  const riskHold = Boolean(app.riskReview) && !app.riskReviewedAt;
+  const RISK_TONE = { Low: 'ok', Medium: 'warn', High: 'bad' };
   const flags = [
     corporate && { tone: 'info', text: 'Corporate account' },
-    yesNo(app.pep) === 'Yes' && { tone: 'warn', text: 'Politically exposed person' },
+    app.riskRating && { tone: RISK_TONE[app.riskRating] ?? 'neutral', text: `${app.riskRating} risk` },
+    riskHold && { tone: 'bad', text: 'Compliance review needed' },
+    isPep && { tone: 'warn', text: 'Politically exposed person' },
     yesNo(app.usCitizen) === 'Yes' && { tone: 'warn', text: 'US citizen / tax resident' }
   ].filter(Boolean);
 
@@ -210,18 +223,42 @@ export default async function ApplicationPage({ params }) {
             <Field label="Education">{text(app.education)}</Field>
             <Field label="Employment">{text(app.employment)}</Field>
             <Field label="Industry">{withOther(app.industry, app.industryOther)}</Field>
-            <Field label="Occupation">{withOther(app.occupation, app.occupationOther)}</Field>
+            {q && <Field label="Employment level">{text(qe.employmentLevel)}</Field>}
+            <Field label={q ? 'Job title' : 'Occupation'}>{withOther(app.occupation, app.occupationOther)}</Field>
             <Field label="Employer">{text(app.employer)}</Field>
             <Field label="Previous employment">{text(app.previousEmployment)}</Field>
             <Field label="Years of experience">{text(app.experienceYears)}</Field>
-            <Field label="Annual income">{text(app.income)}</Field>
+            <Field label="Annual income (USD)">{text(app.income)}</Field>
+            {q && <Field label="Liquid assets (USD)">{text(qf.liquidAssetsUsd)}</Field>}
+            {q && <Field label="Initial deposit (USD)">{text(qf.initialDepositUsd)}</Field>}
+            {q && <Field label="Source of wealth">{withOther(qf.sourceOfWealth, qf.sourceOfWealthOther)}</Field>}
             <Field label="Source of funds">{text(app.sourceOfFunds)}</Field>
-            <Field label="Investment experience">{text(app.investmentExperience)}</Field>
-            <Field label="Market experience">{text(app.marketExperience)}</Field>
-            <Field label="Tax identification number">{app.hasTin ? <RevealField applicationId={String(app.id)} field="tin" /> : '—'}</Field>
+            {q && <Field label="Expert knowledge of investment">{text(qf.expertKnowledge)}</Field>}
+            {q && <Field label="Regulated financial institution (last 2 years)">{text(qf.regulatedEmploymentLast2Years)}</Field>}
+            {q && <Field label="Purpose of investment">{withOther(qf.investmentPurpose, qf.investmentPurposeOther)}</Field>}
+            <Field label={q ? 'Trading experience' : 'Investment experience'}>{text(app.investmentExperience)}</Field>
+            {q ? <Field label="Independent product experience">{text(qf.independentProductExperience)}</Field> : <Field label="Market experience">{text(app.marketExperience)}</Field>}
             <Field label="US citizen / tax resident">{yesNo(app.usCitizen)}</Field>
-            <Field label="Politically exposed person">{yesNo(app.pep)}</Field>
+            {q && <Field label="Tax resident of a country">{qt.taxResident === 'Yes' ? `Yes: ${countryLabel(qt.taxCountry)}` : text(qt.taxResident)}</Field>}
+            <Field label="Tax identification number">{app.hasTin ? <RevealField applicationId={String(app.id)} field="tin" /> : '—'}</Field>
+            <Field label="Politically exposed person">{text(pepStatus)}</Field>
           </Section>
+
+          {app.declarations.length > 0 && (
+            <section className="ad-card ad-section">
+              <header>
+                <h2>Declarations</h2>
+                <p className="ad-muted">As shown to the client and confirmed on {dateTime(app.submittedAt)}.</p>
+              </header>
+              <ul className="ad-declarations">
+                {app.declarations.map((d) => (
+                  <li key={d.key} className={d.accepted ? 'is-on' : 'is-off'}>
+                    <Icon name={d.accepted ? 'check' : 'x'} size={14} /> {d.text}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {corporate && co && (
             <>
@@ -340,6 +377,65 @@ export default async function ApplicationPage({ params }) {
 
           <section className="ad-card ad-section">
             <header>
+              <h2>Risk assessment</h2>
+              <p className="ad-muted">{risk ? 'Risk rating matrix, from the questionnaire.' : 'Submitted before the questionnaire: MAX gets the default values.'}</p>
+            </header>
+            {risk && (
+              <dl className="ad-grid ad-grid-one">
+                <Field label="Risk rating">
+                  <StatusPill tone={RISK_TONE[app.riskRating] ?? 'neutral'}>{app.riskRating}</StatusPill> <span className="ad-muted">score {Number(app.riskScore).toFixed(2)}</span>
+                </Field>
+                <Field label="Client classification">
+                  {text(app.clientClassification)}
+                  {risk.classification?.reasons?.length > 0 && <small className="ad-muted"> · {risk.classification.reasons.join('; ')}</small>}
+                </Field>
+                <Field label="Appropriateness">
+                  {app.appropriate == null ? '—' : app.appropriate ? 'Appropriate' : 'Not appropriate (client chose to continue)'}
+                  <small className="ad-muted"> · {risk.appropriateness?.met?.length ?? 0} of 3 criteria met</small>
+                </Field>
+                <div className="ad-field-row is-wide">
+                  <dt>Factors</dt>
+                  <dd>
+                    <table className="ad-table ad-table-tight">
+                      <tbody>
+                        {risk.factors.map((f) => (
+                          <tr key={f.factor}>
+                            <td>{f.factor}</td>
+                            <td>{f.factor === 'Residency' || f.factor === 'Nationality' ? countryLabel(String(f.answer).slice(0, 2)) + String(f.answer).slice(2) : f.answer}</td>
+                            <td>{f.rating}</td>
+                            <td>{f.weightage}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </dd>
+                </div>
+                {risk.reasons.length > 0 && (
+                  <Field label="Why it needs a review" wide>
+                    <ul className="ad-reasons">
+                      {risk.reasons.map((r) => (
+                        <li key={r}>{r}</li>
+                      ))}
+                    </ul>
+                  </Field>
+                )}
+                {app.riskReview ? (
+                  app.riskReviewedAt ? (
+                    <Field label="Compliance review">
+                      Approved by {text(app.riskReviewedBy)} on {dateTime(app.riskReviewedAt)}
+                    </Field>
+                  ) : (
+                    <RiskReview applicationId={String(app.id)} />
+                  )
+                ) : (
+                  <Field label="Compliance review">Not needed</Field>
+                )}
+              </dl>
+            )}
+          </section>
+
+          <section className="ad-card ad-section">
+            <header>
               <h2>MAX account</h2>
               <p className="ad-muted">Opening it e-mails the client their login details.</p>
             </header>
@@ -347,6 +443,7 @@ export default async function ApplicationPage({ params }) {
               applicationId={String(app.id)}
               max={max}
               approved={approved}
+              riskHold={riskHold}
               emailedAt={max?.password_emailed_at ? dateTime(max.password_emailed_at) : null}
               updatedAt={max?.updated_at ? dateTime(max.updated_at) : null}
             />

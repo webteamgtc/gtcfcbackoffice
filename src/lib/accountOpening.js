@@ -60,6 +60,24 @@ const kycDefaults = () => ({
   risk_tolerance_score: score('CAT5_RISK_TOLERANCE_SCORE', 0)
 });
 
+/**
+ * MAX's KYC assessment fields from the application's questionnaire outcome (columns set on submit): risk rating, client
+ * classification, PEP, and suitability = the appropriateness test (score: how many of its 3 criteria the client meets;
+ * level: 3 high, 2 medium, 0–1 low). {} for an application from before the questionnaire (the .env defaults apply).
+ */
+function assessment(app) {
+  if (!app.riskRating) return {};
+  const risk = typeof app.riskAssessment === 'string' ? JSON.parse(app.riskAssessment) : (app.riskAssessment ?? {});
+  const met = risk.appropriateness?.met?.length ?? (app.appropriate ? 2 : 0);
+  return {
+    risk_rating: app.riskRating,
+    ...(app.clientClassification ? { member_classification: app.clientClassification } : {}),
+    is_pep: app.pep === 0,
+    suitability_level: met >= 3 ? 'high' : met === 2 ? 'medium' : 'low',
+    suitability_score: met
+  };
+}
+
 class Blocked extends Error {}
 
 const alpha3 = (code) => (code ? countries.alpha2ToAlpha3(String(code).toUpperCase()) : undefined);
@@ -173,6 +191,7 @@ export async function buildRequest(app, record, password) {
   const signed = BRAND.agreements.map((a, i) => agreements.find((x) => x.title === a.title) ?? agreements[i]);
   if (signed.length < 2 || signed.some((a) => !a?.accepted)) throw new Blocked('The client has not accepted both agreements.');
   const name = `${app.firstName} ${app.lastName}`;
+  const notWorking = app.employment ? `Not applicable (${app.employment})` : 'Not provided';
 
   // uploads (one at a time, as MAX expects)
   const frontUrl = await copyToMax(front, email, 'id-front');
@@ -192,6 +211,8 @@ export async function buildRequest(app, record, password) {
   }
 
   const tin = (app.tinEncrypted ? decryptField(app.tinEncrypted) : '') || 'Not available (not provided)';
+  // the questionnaire's outcome (src/lib/riskAssessment.js); applications from before it use the .env defaults
+  const assessed = assessment(app);
   // the full residential address: the one the client gave, with their country of residence
   const street = [app.flatNumber, app.buildingName, app.streetAddress, app.city, countryByCode(app.country)?.name].filter(Boolean).join(', ');
   const zipcode = cut(app.postalCode || '', 32);
@@ -220,13 +241,14 @@ export async function buildRequest(app, record, password) {
       age: ageOn(birthday),
       address: cut(street, 255),
       tin: cut(tin, 100),
-      occupation: cut(app.occupationOther || app.occupation || 'Not provided', 100),
-      title: cut('Not provided', 100),
-      industry: cut(app.industryOther || app.industry || 'Not provided', 100),
+      // the questionnaire's job title (or the one typed under "Other"); none for students, unemployed, homemakers
+      occupation: cut(app.occupationOther || app.occupation || notWorking, 100),
+      title: cut(app.occupationOther || app.occupation || notWorking, 100),
+      industry: cut(app.industryOther || app.industry || notWorking, 100),
       accept_terms: true,
-      // our form's `pep` is the "I am NOT a PEP" declaration (and Shufti's AML check, when on, declines matches)
-      is_pep: false,
+      is_pep: false, // older applications: the "I am not a PEP" declaration
       ...kycDefaults(),
+      ...assessed,
       forms: {
         base: {},
         identity: { front_img: frontUrl, back_img: backUrl },
@@ -268,6 +290,8 @@ export async function openAccount(applicationId) {
   try {
     const app = await queryOne('SELECT * FROM client_applications WHERE id = ?', [applicationId]);
     if (app.accountType === 'corporate') throw new Blocked('Corporate clients are opened by our team (the MAX import is for individuals).');
+    // the risk matrix asked for a compliance review (PEP, high risk, overrides): approved in the back office first
+    if (app.riskReview && !app.riskReviewedAt) throw new Blocked('Compliance review needed (risk assessment). Approve it in the back office, then open the account.');
     const record = await kycRecord(app);
     if (!record.approved) throw new Blocked('The Shufti Pro verification is not accepted.');
 

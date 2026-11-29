@@ -22,7 +22,7 @@ export async function GET(req) {
   const sp = new URL(req.url).searchParams;
   try {
     const rows = await exportApplications({ q: sp.get('q') ?? '', status: sp.get('status') ?? '', country: sp.get('country') ?? '' });
-    const head = ['ID', 'Reference', 'Submitted (UTC)', 'First name', 'Last name', 'Email', 'Phone', 'Country', 'Nationality', 'Account type', 'Partner code', 'Verification'];
+    const head = ['ID', 'Reference', 'Submitted (UTC)', 'First name', 'Last name', 'Email', 'Phone', 'Country', 'Nationality', 'Account type', 'Partner code', 'Verification', 'Risk rating', 'Risk score', 'Compliance review', 'Classification', 'Appropriateness'];
     const lines = [head.map(cell).join(',')];
     for (const r of rows) {
       lines.push(
@@ -38,7 +38,12 @@ export async function GET(req) {
           countryByCode(r.nationality)?.name ?? r.nationality,
           r.accountType,
           r.partnerCode,
-          VERIFICATION[r.verification]?.label ?? r.verification
+          VERIFICATION[r.verification]?.label ?? r.verification,
+          r.riskRating,
+          r.riskScore,
+          r.riskReview ? (r.riskReviewedAt ? 'Approved' : 'Needed') : r.riskRating ? 'Not needed' : '',
+          r.clientClassification,
+          r.appropriate == null ? '' : r.appropriate ? 'Appropriate' : 'Not appropriate'
         ]
           .map(cell)
           .join(',')

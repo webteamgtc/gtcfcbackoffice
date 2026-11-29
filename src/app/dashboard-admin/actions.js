@@ -64,6 +64,28 @@ export async function revealSensitive(applicationId, field) {
 }
 
 /**
+ * Records that compliance reviewed an application the risk matrix flagged (riskReview: PEP, high risk, overrides), so its
+ * MAX account can be opened. Who and when are stored with the application and written to the log.
+ */
+export async function approveRiskReview(applicationId) {
+  const admin = await getAdmin();
+  if (!admin) return { error: 'Please sign in again.' };
+  if (!/^\d+$/.test(String(applicationId))) return { error: 'Not available.' };
+  try {
+    const res = await query('UPDATE client_applications SET riskReviewedAt = NOW(), riskReviewedBy = ? WHERE id = ? AND riskReview = 1 AND riskReviewedAt IS NULL', [admin, applicationId]);
+    if (res.affectedRows !== 1) return { error: 'Nothing to approve (already approved, or no review needed).' };
+    // a MAX attempt blocked by the review may start again
+    await query("UPDATE max_onboarding SET status = 'failed', attempts = 0 WHERE application_id = ? AND status = 'blocked'", [applicationId]);
+    console.info(`[admin-audit] ${admin} approved the risk review of application ${applicationId}`);
+    revalidatePath(`${ADMIN_HOME}/applications/${applicationId}`);
+    return { ok: true };
+  } catch (err) {
+    console.error('[admin] approve risk review:', err.message);
+    return { error: 'Could not save the approval. Please try again.' };
+  }
+}
+
+/**
  * Opens the client's account in MAX from the back office (src/lib/accountOpening.js: uploads, onboarding, then the e-mail
  * with the client's login details), or tries again after a failure. Only for a client Shufti Pro accepted. A failed or
  * blocked attempt is started afresh (the tries count again from 0); an account already open is left alone.

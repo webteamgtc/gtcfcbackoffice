@@ -67,7 +67,7 @@ const FROM = 'FROM client_applications a LEFT JOIN client_verifications v ON v.a
 
 async function listColumns() {
   const date = await dateColumn();
-  const optional = ['applicationReference', 'accountType', 'partnerCode', 'nationality', 'phoneCountry'];
+  const optional = ['applicationReference', 'accountType', 'partnerCode', 'nationality', 'phoneCountry', 'riskRating', 'riskScore', 'riskReview', 'riskReviewedAt', 'clientClassification', 'appropriate'];
   const cols = await columns();
   return [
     'a.id',
@@ -165,6 +165,9 @@ export async function getApplication(id) {
   app.hasTin = Boolean(row.tinEncrypted);
   app.agreements = asJson(row.agreements) ?? [];
   app.company = asJson(row.company);
+  app.questionnaire = asJson(row.questionnaire);
+  app.declarations = asJson(row.declarations) ?? [];
+  app.riskAssessment = asJson(row.riskAssessment);
 
   const [verification, files, documents, max] = await Promise.all([
     queryOne('SELECT * FROM client_verifications WHERE application_id = ?', [id]),

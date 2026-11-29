@@ -13,7 +13,8 @@
  *   3. Proof of Address: utility bill / bank statement file, country, postal code, address, proof date.
  *   Files upload as soon as they are picked (uploadApplicationFile; large photos are shrunk first) and are linked to the
  *   client on submit.
- *   4. Questionnaire, shown in three short parts (work & education · income & funds · experience & declarations).
+ *   4. Questionnaire, shown in four short parts (education & employment · financial & investment profile · knowledge &
+ *      experience · tax & PEP), then the Declarations step (client classification, appropriateness, declarations).
  *   5. Client Agreement: the two agreements to sign. Submit saves everything (src/app/actions/application.js),
  *      and shows the success panel with the Shufti Pro verification (ShuftiVerification.jsx), as before.
  * Fields, options and rules live in src/lib/application.js. Nothing is saved until the last step.
@@ -23,14 +24,14 @@
  * questionnaire parts), the form card sits on the right; on phones the panel becomes a header with a progress bar.
  * Styles: src/app/apply/apply.css.
  */
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import dynamic from 'next/dynamic';
 import { AnimatePresence, MotionConfig, motion, useSpring, useTransform } from 'motion/react';
 import Logo from './Logo';
 import { checkContact, submitApplication, uploadApplicationFile } from '@/app/actions/application';
 import {
-  AGREEMENT_TEXT, EMPTY_APPLICATION, EMPTY_SHAREHOLDER, e164, ID_TYPES, MAX_SHAREHOLDERS, OPTIONS, PEP_TEXT, STEPS, STEP_FIELDS, firstStepWithError, isCorporate, needsBackSide, stepsFor,
-  validateAll, validateStep
+  AGREEMENT_TEXT, DECLARATIONS, EMPTY_APPLICATION, EMPTY_SHAREHOLDER, e164, ID_TYPES, MAX_SHAREHOLDERS, OPTIONS, STEPS, STEP_FIELDS, appropriateness, asksPreviousEmployment,
+  asksWork, classification, declarationText, firstStepWithError, isCorporate, needsBackSide, stepsFor, validateAll, validateStep
 } from '@/lib/application';
 import { COUNTRIES, DEFAULT_COUNTRY, SELECTABLE_COUNTRIES, countryByCode } from '@/lib/countries';
 import { DOC_LABELS } from '@/lib/kyc';
@@ -54,42 +55,52 @@ const COUNTRY_OPTIONS = SELECTABLE_COUNTRIES.map((c) => ({ value: c.code, label:
 const asOptions = (list) => list.map((o) => ({ value: o, label: o }));
 const today = () => new Date().toISOString().slice(0, 10);
 
-const STEP_ICONS = [UserIcon, MailIcon, HomeIcon, IdCardIcon, HomeIcon, BriefcaseIcon, PenIcon, BuildingIcon, FileIcon, PenIcon];
+const STEP_ICONS = [UserIcon, MailIcon, HomeIcon, IdCardIcon, HomeIcon, BriefcaseIcon, ShieldIcon, PenIcon, BuildingIcon, FileIcon, PenIcon];
+const stepOf = (key) => STEPS.findIndex((s) => s.key === key);
 
 /**
- * What the client sees, one screen at a time. The questionnaire (step 5) is split into three parts; each part checks
- * only its own fields, the server still validates the whole step.
+ * What the client sees, one screen at a time (`id`: which fields it shows). The questionnaire is split into four parts
+ * (as in "Individual Client Onboarding - CAT5 - Final"); each part checks only its own fields, the server still
+ * validates the whole step.
  */
 const SCREENS = [
-  { step: 0, Icon: UserIcon, minutes: 1, title: 'Personal information', text: 'Use your name exactly as it appears on your identity document.', cheer: 'Let’s get started' },
+  { id: 'personal', step: stepOf('personal'), Icon: UserIcon, minutes: 1, title: 'Personal information', text: 'Use your name exactly as it appears on your identity document.', cheer: 'Let’s get started' },
   {
-    step: 1, Icon: MailIcon, minutes: 2, title: 'Contact details',
+    id: 'contact', step: stepOf('contact'), Icon: MailIcon, minutes: 2, title: 'Contact details',
     text: 'Enter your email and verify your mobile number with the code we send on WhatsApp.', cheer: 'Nice start'
   },
-  { step: 2, Icon: HomeIcon, minutes: 1, title: 'Residential address', text: 'Where you live now.', cheer: 'Good progress' },
-  { step: 3, Icon: IdCardIcon, minutes: 2, title: 'Identity information', text: 'Upload clear photos of your document and enter the details exactly as they appear on it.', cheer: 'Nice start' },
-  { step: 4, Icon: HomeIcon, minutes: 2, title: 'Proof of address', text: 'Upload a recent utility bill or bank statement and enter the address shown on it.', cheer: 'Almost halfway' },
+  { id: 'residence', step: stepOf('residence'), Icon: HomeIcon, minutes: 1, title: 'Residential address', text: 'Where you live now.', cheer: 'Good progress' },
+  { id: 'identity', step: stepOf('identity'), Icon: IdCardIcon, minutes: 2, title: 'Identity information', text: 'Upload clear photos of your document and enter the details exactly as they appear on it.', cheer: 'Nice start' },
+  { id: 'address', step: stepOf('address'), Icon: HomeIcon, minutes: 2, title: 'Proof of address', text: 'Upload a recent utility bill or bank statement and enter the address shown on it.', cheer: 'Almost halfway' },
   {
-    step: 5, part: 0, Icon: BriefcaseIcon, minutes: 1, title: 'Work and education', text: 'A few questions about your background, as required by our compliance obligations.', cheer: 'Halfway there',
-    fields: ['education', 'employment', 'industry', 'industryOther', 'occupation', 'occupationOther', 'employer', 'previousEmployment']
+    id: 'q-work', step: stepOf('questionnaire'), part: 0, Icon: BriefcaseIcon, minutes: 1, title: 'Education and employment', text: 'A few questions about your background, as required by our compliance obligations.', cheer: 'Halfway there',
+    fields: ['education', 'employment', 'industry', 'industryOther', 'employmentLevel', 'occupation', 'occupationOther', 'employer', 'previousEmployment', 'experienceYears']
   },
-  { step: 5, part: 1, Icon: WalletIcon, minutes: 1, title: 'Income and funds', text: 'Choose the options that describe you best.', cheer: 'Keep going', fields: ['experienceYears', 'income', 'sourceOfFunds'] },
   {
-    step: 5, part: 2, Icon: ChartIcon, minutes: 1, title: 'Experience and declarations', text: 'Your investment background and two short declarations.', cheer: 'Nearly done',
-    fields: ['investmentExperience', 'marketExperience', 'usCitizen', 'tin', 'pep']
+    id: 'q-financial', step: stepOf('questionnaire'), part: 1, Icon: WalletIcon, minutes: 1, title: 'Financial and investment profile', text: 'Choose the options that describe you best (amounts in USD).', cheer: 'Keep going',
+    fields: ['income', 'liquidAssets', 'initialDeposit', 'sourceOfWealth', 'sourceOfWealthOther', 'sourceOfFunds', 'sourceOfFundsOther']
   },
-  { step: 6, Icon: PenIcon, minutes: 1, title: 'Client agreement', text: 'Please read the documents below and confirm to sign them electronically.', cheer: 'Almost there' },
+  {
+    id: 'q-experience', step: stepOf('questionnaire'), part: 2, Icon: ChartIcon, minutes: 1, title: 'Knowledge and experience', text: 'Your investment knowledge and experience.', cheer: 'Nice work',
+    fields: ['expertKnowledge', 'regulatedEmployment', 'investmentPurpose', 'investmentPurposeOther', 'investmentExperience', 'independentExperience']
+  },
+  {
+    id: 'q-tax', step: stepOf('questionnaire'), part: 3, Icon: GlobeIcon, minutes: 1, title: 'Tax and PEP declarations', text: 'Your tax residence, and whether you hold a prominent public function.', cheer: 'Nearly done',
+    fields: ['usCitizen', 'taxResident', 'taxCountry', 'tin', 'pepStatus']
+  },
+  { id: 'declarations', step: stepOf('declarations'), Icon: ShieldIcon, minutes: 2, title: 'Declarations', text: 'Your classification and appropriateness assessment, and the declarations to confirm.', cheer: 'Almost there' },
+  { id: 'agreement', step: stepOf('agreement'), Icon: PenIcon, minutes: 1, title: 'Client agreement', text: 'Please read the documents below and confirm to sign them electronically.', cheer: 'Almost there' },
   // corporate clients only (2.6–2.8)
   {
-    step: 7, part: 0, Icon: BuildingIcon, minutes: 2, title: 'Company details', text: 'The company exactly as it is registered.', cheer: 'Now your company',
+    id: 'company', step: stepOf('company'), part: 0, Icon: BuildingIcon, minutes: 2, title: 'Company details', text: 'The company exactly as it is registered.', cheer: 'Now your company',
     fields: ['companyName', 'regNumber', 'regDate', 'regCountry', 'regCity', 'regPostalCode', 'regAddress', 'secondaryPhone']
   },
   {
-    step: 7, part: 1, Icon: UsersIcon, minutes: 2, title: 'Authorised person and shareholders', text: 'The person acting for the company, and any other shareholders.', cheer: 'Keep going',
+    id: 'company-people', step: stepOf('company'), part: 1, Icon: UsersIcon, minutes: 2, title: 'Authorised person and shareholders', text: 'The person acting for the company, and any other shareholders.', cheer: 'Keep going',
     fields: ['repName', 'repPassport', 'repNationality', 'repRatio', 'repAddress', 'repEmail', 'repPhone', 'repOccupation', 'shareholders']
   },
-  { step: 8, Icon: FileIcon, minutes: 1, title: 'Business license', text: 'Upload the company’s trade or business license.', cheer: 'Nearly done' },
-  { step: 9, Icon: PenIcon, minutes: 1, title: 'Client agreement (corporate)', text: 'Please confirm to sign the agreement for the company electronically.', cheer: 'Last step' }
+  { id: 'license', step: stepOf('license'), Icon: FileIcon, minutes: 1, title: 'Business license', text: 'Upload the company’s trade or business license.', cheer: 'Nearly done' },
+  { id: 'corporateAgreement', step: stepOf('corporateAgreement'), Icon: PenIcon, minutes: 1, title: 'Client agreement (corporate)', text: 'Please confirm to sign the agreement for the company electronically.', cheer: 'Last step' }
 ];
 const partsOf = (step) => SCREENS.filter((s) => s.step === step).length;
 /** The screens of the steps this client goes through (hidden steps and, for individuals, corporate steps left out). */
@@ -359,6 +370,62 @@ export default function LiveApplicationForm() {
       )}
     </div>
   );
+
+  /**
+   * Declarations step: the outcome of the client classification and appropriateness tests (from the questionnaire
+   * answers; the server works them out again on submit), then each declaration to confirm, with a "confirm all" switch.
+   */
+  const declarationsField = () => {
+    const keys = DECLARATIONS.map((d) => d.key);
+    const allOn = keys.every((k) => values[k]);
+    const setAll = (on) => {
+      setValues((v) => ({ ...v, ...Object.fromEntries(keys.map((k) => [k, on])) }));
+      setTouched((t) => ({ ...t, ...Object.fromEntries(keys.map((k) => [k, true])) }));
+      setServerErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !keys.includes(k))));
+    };
+    const classified = classification(values);
+    const fit = appropriateness(values);
+    return (
+      <div className="apply-grid">
+        <div className="assess apply-wide">
+          <div className="assess-item">
+            <small>Client classification</small>
+            <strong>{classified.value} Investor</strong>
+            <span>{classified.reasons.length ? classified.reasons.join(' · ') : 'Based on your knowledge, assets and employment answers.'}</span>
+          </div>
+          <div className={`assess-item${fit.appropriate ? '' : ' is-warn'}`}>
+            <small>Appropriateness</small>
+            <strong>{fit.appropriate ? 'Appropriate' : 'May not be appropriate'}</strong>
+            <span>{fit.appropriate ? fit.met.join(' · ') : 'You can still continue: please read the acknowledgement below carefully.'}</span>
+          </div>
+        </div>
+        <label className={`agree-all apply-wide${allOn ? ' is-on' : ''}`}>
+          <input type="checkbox" checked={allOn} onChange={(e) => setAll(e.target.checked)} />
+          <span className="agree-switch" aria-hidden="true" />
+          <span>
+            <strong>I confirm all declarations</strong>
+            <small>
+              {keys.filter((k) => values[k]).length} of {keys.length} confirmed
+            </small>
+          </span>
+        </label>
+        {DECLARATIONS.map((d) => (
+          <Fragment key={d.key}>{declareField(
+            d.key,
+            d.classification ? 'Client classification' : d.appropriateness ? 'Appropriateness' : d.optional ? 'Conflict of interest (tick if this applies to you)' : null,
+            d.documents ? d.text : declarationText(d, values),
+            d.documents && (
+              <ul className="declare-docs">
+                {BRAND.legalDocuments.map((x) => (
+                  <li key={x.title}>{x.url ? <a href={x.url} target="_blank" rel="noreferrer">{x.title}</a> : x.title}</li>
+                ))}
+              </ul>
+            )
+          )}</Fragment>
+        ))}
+      </div>
+    );
+  };
 
   const ratioField = (k, label) => (
     <Field id={`ap-${k}`} label={label} required error={err(k)}>
@@ -986,8 +1053,8 @@ export default function LiveApplicationForm() {
   /* ---------------------------------------------------------------- one screen of fields */
 
   const fieldsFor = () => {
-    switch (SCREENS.indexOf(current)) { // the layout belongs to the screen, whatever its place in this journey
-      case 0:
+    switch (current.id) {
+      case 'personal':
         return (
           <div className="apply-grid">
             {choiceField(
@@ -1006,9 +1073,9 @@ export default function LiveApplicationForm() {
             {countryField('nationality', 'Nationality')}
           </div>
         );
-      case 1:
+      case 'contact':
         return contactFields();
-      case 2:
+      case 'residence':
         return (
           <div className="apply-grid">
             {textField('flatNumber', 'House / Flat number', { icon: <HomeIcon />, placeholder: 'e.g. Flat 1204', autoComplete: 'address-line2' })}
@@ -1017,7 +1084,7 @@ export default function LiveApplicationForm() {
             {textField('city', 'City / Emirate', { icon: <GlobeIcon />, placeholder: 'e.g. Dubai', autoComplete: 'address-level2' })}
           </div>
         );
-      case 3:
+      case 'identity':
         return (
           <div className="apply-grid">
             {countryField('nationality', 'Nationality')}
@@ -1045,7 +1112,7 @@ export default function LiveApplicationForm() {
             {textField('idNumber', 'ID number', { icon: <IdCardIcon />, placeholder: 'Document number', autoComplete: 'off' })}
           </div>
         );
-      case 4:
+      case 'address':
         return (
           <div className="apply-grid">
             {fileField('poaFile', 'Utilities & bank statements', { wide: true, hint: 'A utility bill or bank statement from the last 3 months showing your name and address · JPG, PNG or PDF' })}
@@ -1069,43 +1136,84 @@ export default function LiveApplicationForm() {
             {dateField('proofDate', 'Proof date', { optional: true, hint: 'The date printed on the document.' })}
           </div>
         );
-      case 5:
+      case 'q-work':
+        // employed / self-employed / retired answer every question; unemployed and homemakers skip to previous
+        // employment; students skip to the financial profile
         return (
           <div className="apply-grid">
             {selectField('education', 'Educational level', asOptions(OPTIONS.education))}
-            {selectField('employment', 'Employment & financial information', asOptions(OPTIONS.employment))}
-            {selectField('industry', 'Industry', asOptions(OPTIONS.industry))}
-            {values.industry === 'Other' && textField('industryOther', 'Please specify your industry', { placeholder: 'Your industry' })}
-            {selectField('occupation', 'Occupation / job title', asOptions(OPTIONS.occupation))}
-            {values.occupation === 'Other' && textField('occupationOther', 'Please specify your job title', { placeholder: 'Your job title' })}
-            {textField('employer', 'Name of employer / business', { optional: true, placeholder: 'Employer or business name', autoComplete: 'organization' })}
-            {textField('previousEmployment', 'Previous employment', { optional: true, placeholder: 'Previous employer or role' })}
+            {selectField('employment', 'Employment status', asOptions(OPTIONS.employment))}
+            {asksWork(values) && (
+              <>
+                {selectField('industry', 'Industry', asOptions(OPTIONS.industry))}
+                {values.industry === 'Other' ? textField('industryOther', 'Please specify your industry', { placeholder: 'Your industry' }) : <div className="apply-spacer" aria-hidden />}
+                {selectField('employmentLevel', 'Employment level', asOptions(OPTIONS.employmentLevel))}
+                {selectField('occupation', 'Job title', asOptions(OPTIONS.occupation))}
+                {values.occupation === 'Other' && textField('occupationOther', 'Please specify your job title', { placeholder: 'Your job title' })}
+                {textField('employer', 'Name of employer / business', { optional: true, placeholder: 'Employer or business name', autoComplete: 'organization' })}
+              </>
+            )}
+            {asksPreviousEmployment(values) && textField('previousEmployment', 'Previous employment', { optional: true, placeholder: 'Previous employer or role' })}
+            {asksWork(values) && choiceField('experienceYears', 'Years of working experience', asOptions(OPTIONS.experienceYears), { cols: 5 })}
           </div>
         );
-      case 6:
+      case 'q-financial':
         return (
           <div className="apply-grid">
-            {choiceField('experienceYears', 'Years of working experience', asOptions(OPTIONS.experienceYears), { cols: 5 })}
-            {choiceField('income', 'What is your estimated annual income?', asOptions(OPTIONS.income), { cols: 3 })}
-            {selectField('sourceOfFunds', 'What is the source of your funds / wealth?', asOptions(OPTIONS.sourceOfFunds), { wide: true })}
+            {selectField('income', 'What is your estimated annual income (USD)?', asOptions(OPTIONS.income))}
+            {selectField('liquidAssets', 'Investible and liquid assets (USD)', asOptions(OPTIONS.liquidAssets))}
+            <p className="hint apply-wide">
+              Assets include real estate (excluding the current value of your primary residence), any financial assets and investments, any cash savings and other assets of value.
+            </p>
+            {selectField('initialDeposit', 'Initial deposit range (USD)', asOptions(OPTIONS.initialDeposit))}
+            <div className="apply-spacer" aria-hidden />
+            {selectField('sourceOfWealth', 'Source of wealth', asOptions(OPTIONS.sourceOfWealth))}
+            {values.sourceOfWealth === 'Other' ? textField('sourceOfWealthOther', 'Please specify the source of your wealth', { placeholder: 'Source of wealth' }) : <div className="apply-spacer" aria-hidden />}
+            {selectField('sourceOfFunds', 'Source of funds', asOptions(OPTIONS.sourceOfFunds))}
+            {values.sourceOfFunds === 'Other' && textField('sourceOfFundsOther', 'Please specify the source of your funds', { placeholder: 'Source of funds' })}
           </div>
         );
-      case 7:
+      case 'q-experience':
         return (
           <div className="apply-grid">
-            {choiceField('investmentExperience', 'Investment experience', asOptions(OPTIONS.investmentExperience), { cols: 4 })}
-            {choiceField('marketExperience', 'Market investment experience', asOptions(OPTIONS.marketExperience), { cols: 4 })}
-            {choiceField('usCitizen', 'Are you a citizen of the US?', asOptions(OPTIONS.usCitizen), { wide: false, cols: 2 })}
-            {textField('tin', 'Tax Identification No. (TIN) or its equivalent', { optional: true, placeholder: 'TIN', autoComplete: 'off' })}
-            {declareField('pep', 'Politically Exposed Person (PEP)', PEP_TEXT)}
+            {choiceField('expertKnowledge', 'Do you have expert knowledge and experience in the field of investment and the associated risk?', asOptions(OPTIONS.yesNo), { cols: 2 })}
+            {choiceField('regulatedEmployment', 'Have you been employed by a regulated financial institution within the last two years?', asOptions(OPTIONS.yesNo), { cols: 2 })}
+            {selectField('investmentPurpose', 'What is the purpose of your investment?', asOptions(OPTIONS.investmentPurpose))}
+            {values.investmentPurpose === 'Other' ? textField('investmentPurposeOther', 'Please specify the purpose', { placeholder: 'Purpose of your investment' }) : <div className="apply-spacer" aria-hidden />}
+            {choiceField('investmentExperience', 'How many years of trading experience do you have?', asOptions(OPTIONS.investmentExperience), { cols: 4 })}
+            {choiceField(
+              'independentExperience',
+              'Do you have independent investment experience in rolling spot FX and CFDs, including forex, metals, commodities, shares, indices, ETFs and futures?',
+              asOptions(OPTIONS.yesNo),
+              { cols: 2 }
+            )}
           </div>
         );
-      case 8:
+      case 'q-tax':
+        return (
+          <div className="apply-grid">
+            {choiceField('usCitizen', 'Are you a citizen of the US or a US tax resident?', asOptions(OPTIONS.yesNo), { cols: 2 })}
+            {choiceField('taxResident', 'Are you a tax resident of any country?', asOptions(OPTIONS.yesNo), { cols: 2 })}
+            {values.taxResident === 'Yes' && (
+              <>
+                {countryField('taxCountry', 'Country of tax residence')}
+                {textField('tin', 'Tax identification number (TIN)', { optional: true, placeholder: 'TIN', autoComplete: 'off', hint: 'Leave empty if your country does not issue one.' })}
+              </>
+            )}
+            {choiceField('pepStatus', 'Are you a Politically Exposed Person (PEP)?', asOptions(OPTIONS.pepStatus), { cols: 3 })}
+            <p className="hint apply-wide">
+              A PEP is someone who is or has been entrusted with a prominent public function (for example a head of state, minister, senior official, judge, military officer, or executive of a state-owned company), or their close family member or associate.
+            </p>
+          </div>
+        );
+      case 'declarations':
+        return declarationsField();
+      case 'agreement':
         return signingField(
           BRAND.agreements.map((a, i) => ({ k: `agreement${i + 1}`, title: a.title, url: a.url, declaration: a.declaration })),
           'By signing, you accept these documents electronically. Your signature is equivalent to a handwritten one.'
         );
-      case 9:
+      case 'company':
         return (
           <div className="apply-grid">
             {textField('companyName', 'Company name', { icon: <BuildingIcon />, placeholder: 'As registered', autoComplete: 'organization', wide: true })}
@@ -1130,7 +1238,7 @@ export default function LiveApplicationForm() {
             </Field>
           </div>
         );
-      case 10:
+      case 'company-people':
         return (
           <div className="apply-grid">
             <p className="apply-section apply-wide">Authorised person</p>
@@ -1148,7 +1256,7 @@ export default function LiveApplicationForm() {
             {shareholdersField()}
           </div>
         );
-      case 11:
+      case 'license':
         return (
           <div className="apply-grid">
             {textField('licenseCompanyName', 'Company name', { icon: <BuildingIcon />, placeholder: 'As on the license' })}

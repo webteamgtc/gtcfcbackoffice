@@ -1,4 +1,6 @@
 // Countries for the application form: name, ISO code and international dialling code.
+import { RESTRICTED_COUNTRIES } from '@/lib/countryRisk';
+
 const RAW = `Afghanistan|AF|93
 Albania|AL|355
 Algeria|DZ|213
@@ -216,7 +218,8 @@ export const COUNTRIES = RAW.split('\n').map((line) => {
  *   SERVICE_RESTRICTED: countries our service isn't offered in
  * (The "high risk" countries are accepted; they are for the compliance team's review.)
  */
-export const PROHIBITED_COUNTRIES = ['KP', 'IR', 'MM']; // Democratic People's Republic of Korea, Iran, Myanmar
+// the Restricted countries of the risk matrix (src/lib/countryRisk.js): Iran, North Korea, Myanmar
+export const PROHIBITED_COUNTRIES = RESTRICTED_COUNTRIES;
 export const SERVICE_RESTRICTED_COUNTRIES = ['AF', 'RU', 'UA', 'IL', 'US', 'AU', 'JP']; // Afghanistan, Russia, Ukraine, Israel, USA, Australia, Japan
 const BLOCKED = new Set([...PROHIBITED_COUNTRIES, ...SERVICE_RESTRICTED_COUNTRIES]);
 

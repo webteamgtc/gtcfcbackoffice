@@ -18,5 +18,15 @@ export const BRAND = {
     { title: 'Risk Acknowledgement and Disclosure', url: '' }
   ],
   // signed by corporate clients in their last step (2.8)
-  corporateAgreement: { title: 'Client Agreement (Corporate)', url: '' }
+  corporateAgreement: { title: 'Client Agreement (Corporate)', url: '' },
+  // the documents of the "I have read, understood and agree…" declaration (declarations step). Set each `url` to the
+  // page in the legal section of the website (a full https link); without one the title is shown without a link.
+  legalDocuments: [
+    { title: 'Client Agreement GTC (Introducer)', url: '/client-agreement.pdf' },
+    { title: 'Risk Disclosure Statement', url: '' },
+    { title: 'Privacy Policy', url: '' },
+    { title: 'Cookie Policy', url: '' },
+    { title: 'Conflict of Interest Policy', url: '' },
+    { title: 'Complaints Handling Policy', url: '' }
+  ]
 };
