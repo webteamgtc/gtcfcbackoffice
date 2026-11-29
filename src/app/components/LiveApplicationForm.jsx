@@ -457,18 +457,23 @@ export default function LiveApplicationForm() {
           </span>
         </label>
         {DECLARATIONS.map((d) => (
-          <Fragment key={d.key}>{declareField(
-            d.key,
-            d.classification ? 'Client classification' : d.appropriateness ? 'Appropriateness' : d.optional ? 'Conflict of interest (tick if this applies to you)' : null,
-            d.documents ? d.text : declarationText(d, values),
-            d.documents && (
-              <ul className="declare-docs">
-                {BRAND.legalDocuments.map((x) => (
-                  <li key={x.title}>{x.url ? <a href={x.url} target="_blank" rel="noreferrer">{x.title}</a> : x.title}</li>
-                ))}
-              </ul>
-            )
-          )}</Fragment>
+          <Fragment key={d.key}>
+            {declareField(
+              d.key,
+              // the outcome texts (classification, appropriateness) stand alone: no heading above them
+              d.optional ? 'Conflict of interest (tick if this applies to you)' : null,
+              d.documents ? (
+                <>
+                  {d.text.replace(/documents$/, '')}
+                  <a className="declare-link" href={BRAND.legalDocumentsUrl} target="_blank" rel="noreferrer">
+                    documents
+                  </a>
+                </>
+              ) : (
+                declarationText(d, values)
+              )
+            )}
+          </Fragment>
         ))}
       </div>
     );

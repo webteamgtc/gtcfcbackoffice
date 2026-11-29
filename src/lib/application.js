@@ -177,7 +177,7 @@ export const APPROPRIATENESS_TEXT = {
 export const DECLARATIONS = [
   { key: 'declTrue', text: 'I confirm that all information provided in this application is true, accurate, and complete to the best of my knowledge and I authorize GTC to verify all or any of such information, from whatever sources it considers appropriate.' },
   { key: 'declNotUs', text: 'I hereby declare and confirm that I am not a U.S. Person for the purposes of applicable U.S. laws and regulations, and that all information provided in this regard is true, accurate, and complete.' },
-  { key: 'declDocuments', documents: true, text: 'I have read, understood, and agree to be bound by the terms of the following documents:' },
+  { key: 'declDocuments', documents: true, text: 'I have read, understood, and agree to be bound by the terms of the following documents' },
   { key: 'declClassification', classification: true },
   { key: 'declAppropriateness', appropriateness: true },
   { key: 'declWebsite', text: 'I have read, understood, and had full access to the GTC website.' },
@@ -196,7 +196,7 @@ export const DECLARATIONS = [
 export function declarationText(d, v) {
   if (d.classification) return CLASSIFICATION_TEXT[classification(v).value];
   if (d.appropriateness) return APPROPRIATENESS_TEXT[appropriateness(v).appropriate ? 'appropriate' : 'notAppropriate'];
-  if (d.documents) return `${d.text} ${BRAND.legalDocuments.map((x) => x.title).join('; ')}.`;
+  if (d.documents) return `${d.text}: ${BRAND.legalDocumentsUrl}`; // the page the client was linked to
   return d.text;
 }
 export const AGREEMENT_TEXT =
