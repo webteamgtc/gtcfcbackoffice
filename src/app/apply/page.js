@@ -1,3 +1,4 @@
+import { VERIFY_ITEMS } from '@/lib/verificationConfig';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import Logo from '@/app/components/Logo';
@@ -10,7 +11,10 @@ import { getCurrentUser } from '@/lib/user';
 import '@fontsource/great-vibes/latin-400.css'; // signature on the agreement step (bundled, no request to Google)
 import './apply.css';
 
-export const metadata = { title: `Apply | ${BRAND.name}` };
+export const metadata = {
+  title: 'Apply Online',
+  description: `Start your application with ${BRAND.legalName}. Share your details, verify your identity securely and let our team review your application.`
+};
 
 /**
  * Client application. Signed out: the animated step-by-step form (LiveApplicationForm draws its own frame).
@@ -22,7 +26,7 @@ export const metadata = { title: `Apply | ${BRAND.name}` };
 const HOW = [
   { Icon: UserIcon, title: 'Personal information', text: 'Your name, date of birth, country and nationality.' },
   { Icon: FileIcon, title: 'Client agreement', text: 'Read and sign electronically (companies add their details and license).' },
-  { Icon: ShieldIcon, title: 'Verify your identity', text: 'Your ID, proof of address, and a selfie with Shufti Pro. We then review your application.' }
+  { Icon: ShieldIcon, title: 'Verify your identity', text: `${VERIFY_ITEMS} with Shufti Pro. We then review your application.` }
 ];
 
 async function currentApplicant() {

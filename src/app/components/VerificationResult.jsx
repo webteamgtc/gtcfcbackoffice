@@ -1,3 +1,4 @@
+import { VERIFIED_THING } from '@/lib/verificationConfig';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import Logo from '@/app/components/Logo';
@@ -20,7 +21,7 @@ const OUTCOMES = {
     Icon: CheckIcon,
     kicker: 'Verification complete',
     title: 'You’re verified',
-    text: 'Thank you. Your identity and address have been verified successfully.'
+    text: `Thank you. Your ${VERIFIED_THING} ${VERIFIED_THING.includes('and') ? 'have' : 'has'} been verified successfully.`
   },
   rejected: {
     tone: 'bad',

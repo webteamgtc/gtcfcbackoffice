@@ -24,13 +24,14 @@
  * questionnaire parts), the form card sits on the right; on phones the panel becomes a header with a progress bar.
  * Styles: src/app/apply/apply.css.
  */
+import { VERIFY_ITEMS } from '@/lib/verificationConfig';
 import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import dynamic from 'next/dynamic';
 import { AnimatePresence, MotionConfig, motion, useSpring, useTransform } from 'motion/react';
 import Logo from './Logo';
 import { checkContact, submitApplication, uploadApplicationFile } from '@/app/actions/application';
 import {
-  AGREEMENT_TEXT, DECLARATIONS, EMPTY_APPLICATION, EMPTY_SHAREHOLDER, e164, ID_TYPES, MAX_SHAREHOLDERS, OPTIONS, STEPS, STEP_FIELDS, appropriateness, asksPreviousEmployment,
+  AGREEMENT_TEXT, DECLARATIONS, EMPTY_APPLICATION, EMPTY_SHAREHOLDER, e164, ID_TYPES, MAX_SHAREHOLDERS, OPTIONS, STEPS, STEP_FIELDS, appropriateness, asksFinancial, asksPreviousEmployment,
   asksWork, classification, declarationText, firstStepWithError, isCorporate, needsBackSide, stepsFor, validateAll, validateStep
 } from '@/lib/application';
 import { COUNTRIES, DEFAULT_COUNTRY, SELECTABLE_COUNTRIES, countryByCode } from '@/lib/countries';
@@ -42,6 +43,7 @@ import ShuftiVerification from './ShuftiVerification';
 const JourneyGlobe = dynamic(() => import('./JourneyGlobe'), { ssr: false });
 import DatePicker from './DatePicker';
 import CountrySelect from './CountrySelect';
+import QuestionFlow, { flowAnswers } from './QuestionFlow';
 import {
   AlertIcon, ArrowRightIcon, BriefcaseIcon, BuildingIcon, ChartIcon, CheckIcon, ClockIcon, FileIcon, GlobeIcon, HomeIcon, IdCardIcon, LockIcon, MailIcon, PenIcon,
   PhoneIcon, PlusIcon, ShieldIcon, SparkIcon, UploadIcon, UserIcon, UsersIcon, WalletIcon, XIcon
@@ -73,19 +75,19 @@ const SCREENS = [
   { id: 'identity', step: stepOf('identity'), Icon: IdCardIcon, minutes: 2, title: 'Identity information', text: 'Upload clear photos of your document and enter the details exactly as they appear on it.', cheer: 'Nice start' },
   { id: 'address', step: stepOf('address'), Icon: HomeIcon, minutes: 2, title: 'Proof of address', text: 'Upload a recent utility bill or bank statement and enter the address shown on it.', cheer: 'Almost halfway' },
   {
-    id: 'q-work', step: stepOf('questionnaire'), part: 0, Icon: BriefcaseIcon, minutes: 1, title: 'Education and employment', text: 'A few questions about your background, as required by our compliance obligations.', cheer: 'Halfway there',
-    fields: ['education', 'employment', 'industry', 'industryOther', 'employmentLevel', 'occupation', 'occupationOther', 'employer', 'previousEmployment', 'experienceYears']
+    id: 'q-work', flow: 'work', step: stepOf('questionnaire'), part: 0, Icon: BriefcaseIcon, minutes: 1, title: 'Education and employment', text: 'A few questions about your background, as required by our compliance obligations.', cheer: 'Halfway there',
+    fields: ['education', 'employment', 'industry', 'industryOther', 'employmentLevel', 'employmentLevelOther', 'occupation', 'occupationOther', 'employer', 'previousEmployment', 'experienceYears']
   },
   {
-    id: 'q-financial', step: stepOf('questionnaire'), part: 1, Icon: WalletIcon, minutes: 1, title: 'Financial and investment profile', text: 'Choose the options that describe you best (amounts in USD).', cheer: 'Keep going',
+    id: 'q-financial', flow: 'financial', when: asksFinancial, step: stepOf('questionnaire'), part: 1, Icon: WalletIcon, minutes: 1, title: 'Financial and investment profile', text: 'Choose the options that describe you best (amounts in USD).', cheer: 'Keep going',
     fields: ['income', 'liquidAssets', 'initialDeposit', 'sourceOfWealth', 'sourceOfWealthOther', 'sourceOfFunds', 'sourceOfFundsOther']
   },
   {
-    id: 'q-experience', step: stepOf('questionnaire'), part: 2, Icon: ChartIcon, minutes: 1, title: 'Knowledge and experience', text: 'Your investment knowledge and experience.', cheer: 'Nice work',
+    id: 'q-experience', flow: 'experience', step: stepOf('questionnaire'), part: 2, Icon: ChartIcon, minutes: 1, title: 'Knowledge and experience', text: 'Your investment knowledge and experience.', cheer: 'Nice work',
     fields: ['expertKnowledge', 'regulatedEmployment', 'investmentPurpose', 'investmentPurposeOther', 'investmentExperience', 'independentExperience']
   },
   {
-    id: 'q-tax', step: stepOf('questionnaire'), part: 3, Icon: GlobeIcon, minutes: 1, title: 'Tax and PEP declarations', text: 'Your tax residence, and whether you hold a prominent public function.', cheer: 'Nearly done',
+    id: 'q-tax', flow: 'tax', step: stepOf('questionnaire'), part: 3, Icon: GlobeIcon, minutes: 1, title: 'Tax and PEP declarations', text: 'Your tax residence, and whether you hold a prominent public function.', cheer: 'Nearly done',
     fields: ['usCitizen', 'taxResident', 'taxCountry', 'tin', 'pepStatus']
   },
   { id: 'declarations', step: stepOf('declarations'), Icon: ShieldIcon, minutes: 2, title: 'Declarations', text: 'Your classification and appropriateness assessment, and the declarations to confirm.', cheer: 'Almost there' },
@@ -102,11 +104,11 @@ const SCREENS = [
   { id: 'license', step: stepOf('license'), Icon: FileIcon, minutes: 1, title: 'Business license', text: 'Upload the company’s trade or business license.', cheer: 'Nearly done' },
   { id: 'corporateAgreement', step: stepOf('corporateAgreement'), Icon: PenIcon, minutes: 1, title: 'Client agreement (corporate)', text: 'Please confirm to sign the agreement for the company electronically.', cheer: 'Last step' }
 ];
-const partsOf = (step) => SCREENS.filter((s) => s.step === step).length;
 /** The screens of the steps this client goes through (hidden steps and, for individuals, corporate steps left out). */
 const screensFor = (values) => {
   const keys = stepsFor(values).map((s) => s.key);
-  return SCREENS.filter((s) => keys.includes(STEPS[s.step].key));
+  // `when`: a screen that only applies to some answers (the financial profile is skipped by students)
+  return SCREENS.filter((s) => keys.includes(STEPS[s.step].key) && (!s.when || s.when(values)));
 };
 const fieldsOf = (screen) => screen.fields ?? STEP_FIELDS[STEPS[screen.step].key];
 
@@ -204,6 +206,7 @@ function Confetti() {
 
 export default function LiveApplicationForm() {
   const [screen, setScreen] = useState(0);
+  const [flowProgress, setFlowProgress] = useState(0); // 0–1 through the current questionnaire part
   const [dir, setDir] = useState('fwd');
   const [shake, setShake] = useState(0);
   const [values, setValues] = useState({ ...EMPTY_APPLICATION, country: DEFAULT_COUNTRY });
@@ -240,6 +243,9 @@ export default function LiveApplicationForm() {
   };
 
   const screens = screensFor(values);
+  // "part 2 of 3": counted among the screens this client really sees (a student skips the financial part)
+  const partsOf = (step) => screens.filter((s) => s.step === step).length;
+  const partNo = (s) => screens.filter((x) => x.step === s.step).indexOf(s);
   const steps = stepsFor(values);
   const current = screens[screen];
   const stepIndex = current.step; // index in STEPS
@@ -247,7 +253,8 @@ export default function LiveApplicationForm() {
   const firstScreenOf = (g) => screens.findIndex((s) => s.step === g);
   const last = screen === screens.length - 1;
   const cheer = last ? 'Last step' : current.cheer;
-  const progress = done ? 100 : Math.round((screen / screens.length) * 100);
+  // inside a questionnaire part the ring also moves question by question
+  const progress = done ? 100 : Math.round(((screen + (current.flow ? flowProgress : 0)) / screens.length) * 100);
   const minutesLeft = screens.slice(screen).reduce((n, s) => n + s.minutes, 0);
 
   /* ---------------------------------------------------------------- field renderers (plain functions, not components) */
@@ -375,6 +382,7 @@ export default function LiveApplicationForm() {
    * Declarations step: the outcome of the client classification and appropriateness tests (from the questionnaire
    * answers; the server works them out again on submit), then each declaration to confirm, with a "confirm all" switch.
    */
+  const [showAnswers, setShowAnswers] = useState(false);
   const declarationsField = () => {
     const keys = DECLARATIONS.map((d) => d.key);
     const allOn = keys.every((k) => values[k]);
@@ -385,20 +393,60 @@ export default function LiveApplicationForm() {
     };
     const classified = classification(values);
     const fit = appropriateness(values);
+    const professional = classified.value === 'Professional';
+    // "Change" in the summary opens that questionnaire part again
+    const partScreen = { work: 'q-work', financial: 'q-financial', experience: 'q-experience', tax: 'q-tax' };
     return (
       <div className="apply-grid">
-        <div className="assess apply-wide">
-          <div className="assess-item">
+        <div className="qn-reveal apply-wide">
+          <motion.span className="qn-reveal-icon" initial={{ scale: 0.4, rotate: -30, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ ...SPRING, delay: 0.1 }}>
+            <SparkIcon />
+          </motion.span>
+          <h3 className="qn-title">{values.firstName ? `Here’s your investor profile, ${values.firstName}` : 'Here’s your investor profile'}</h3>
+          <p className="qn-help">Based on your answers. Please check it, then confirm the declarations below.</p>
+        </div>
+        <div className="qn-results apply-wide">
+          <motion.div className={`qn-result is-${professional ? 'gold' : 'brand'}`} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
             <small>Client classification</small>
             <strong>{classified.value} Investor</strong>
-            <span>{classified.reasons.length ? classified.reasons.join(' · ') : 'Based on your knowledge, assets and employment answers.'}</span>
-          </div>
-          <div className={`assess-item${fit.appropriate ? '' : ' is-warn'}`}>
+            <p>{classified.reasons.length ? classified.reasons.join(' · ') : 'Retail investors get the highest level of protection.'}</p>
+          </motion.div>
+          <motion.div className={`qn-result is-${fit.appropriate ? 'ok' : 'warn'}`} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}>
             <small>Appropriateness</small>
             <strong>{fit.appropriate ? 'Appropriate' : 'May not be appropriate'}</strong>
-            <span>{fit.appropriate ? fit.met.join(' · ') : 'You can still continue: please read the acknowledgement below carefully.'}</span>
-          </div>
+            <p>{fit.appropriate ? fit.met.join(' · ') : 'You can still continue: please read the acknowledgement below carefully.'}</p>
+          </motion.div>
         </div>
+        <div className="qn-summary apply-wide">
+          <button type="button" className="qn-summary-toggle" onClick={() => setShowAnswers((o) => !o)} aria-expanded={showAnswers}>
+            <PenIcon /> {showAnswers ? 'Hide my answers' : 'Review or change my answers'}
+          </button>
+          <AnimatePresence initial={false}>
+            {showAnswers && (
+              <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="qn-summary-body">
+                {flowAnswers(values).map((g) => (
+                  <section key={g.part}>
+                    <h4>
+                      {g.title}
+                      <button type="button" className="qn-edit" onClick={() => go(screens.findIndex((x) => x.id === partScreen[g.part]))}>
+                        Change
+                      </button>
+                    </h4>
+                    <dl>
+                      {g.rows.map((r) => (
+                        <div key={r.id}>
+                          <dt>{r.question}</dt>
+                          <dd>{r.answer}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+        <h4 className="qn-decl-title apply-wide">Declarations</h4>
         <label className={`agree-all apply-wide${allOn ? ' is-on' : ''}`}>
           <input type="checkbox" checked={allOn} onChange={(e) => setAll(e.target.checked)} />
           <span className="agree-switch" aria-hidden="true" />
@@ -410,18 +458,23 @@ export default function LiveApplicationForm() {
           </span>
         </label>
         {DECLARATIONS.map((d) => (
-          <Fragment key={d.key}>{declareField(
-            d.key,
-            d.classification ? 'Client classification' : d.appropriateness ? 'Appropriateness' : d.optional ? 'Conflict of interest (tick if this applies to you)' : null,
-            d.documents ? d.text : declarationText(d, values),
-            d.documents && (
-              <ul className="declare-docs">
-                {BRAND.legalDocuments.map((x) => (
-                  <li key={x.title}>{x.url ? <a href={x.url} target="_blank" rel="noreferrer">{x.title}</a> : x.title}</li>
-                ))}
-              </ul>
-            )
-          )}</Fragment>
+          <Fragment key={d.key}>
+            {declareField(
+              d.key,
+              // the outcome texts (classification, appropriateness) stand alone: no heading above them
+              d.optional ? 'Conflict of interest (tick if this applies to you)' : null,
+              d.documents ? (
+                <>
+                  {d.text.replace(/documents$/, '')}
+                  <a className="declare-link" href={BRAND.legalDocumentsUrl} target="_blank" rel="noreferrer">
+                    documents
+                  </a>
+                </>
+              ) : (
+                declarationText(d, values)
+              )
+            )}
+          </Fragment>
         ))}
       </div>
     );
@@ -939,8 +992,9 @@ export default function LiveApplicationForm() {
 
   /* ---------------------------------------------------------------- actions */
 
+  // `e` is absent when a questionnaire part calls it (QuestionFlow has its own buttons)
   const next = (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     setAlert(null);
     const key = STEPS[stepIndex].key;
     const fields = fieldsOf(current);
@@ -1027,7 +1081,7 @@ export default function LiveApplicationForm() {
     <p className="ap-meta">
       <span>
         Step {position(stepIndex) + 1} of {steps.length}
-        {current.part != null && ` · part ${current.part + 1} of ${partsOf(current.step)}`}
+        {current.part != null && ` · part ${partNo(current) + 1} of ${partsOf(current.step)}`}
       </span>
       <span>
         <ClockIcon /> About {minutesLeft} min left
@@ -1136,75 +1190,23 @@ export default function LiveApplicationForm() {
             {dateField('proofDate', 'Proof date', { optional: true, hint: 'The date printed on the document.' })}
           </div>
         );
+      // the questionnaire: one question at a time (QuestionFlow.jsx); same fields, options and rules as before
       case 'q-work':
-        // employed / self-employed / retired answer every question; unemployed and homemakers skip to previous
-        // employment; students skip to the financial profile
-        return (
-          <div className="apply-grid">
-            {selectField('education', 'Educational level', asOptions(OPTIONS.education))}
-            {selectField('employment', 'Employment status', asOptions(OPTIONS.employment))}
-            {asksWork(values) && (
-              <>
-                {selectField('industry', 'Industry', asOptions(OPTIONS.industry))}
-                {values.industry === 'Other' ? textField('industryOther', 'Please specify your industry', { placeholder: 'Your industry' }) : <div className="apply-spacer" aria-hidden />}
-                {selectField('employmentLevel', 'Employment level', asOptions(OPTIONS.employmentLevel))}
-                {selectField('occupation', 'Job title', asOptions(OPTIONS.occupation))}
-                {values.occupation === 'Other' && textField('occupationOther', 'Please specify your job title', { placeholder: 'Your job title' })}
-                {textField('employer', 'Name of employer / business', { optional: true, placeholder: 'Employer or business name', autoComplete: 'organization' })}
-              </>
-            )}
-            {asksPreviousEmployment(values) && textField('previousEmployment', 'Previous employment', { optional: true, placeholder: 'Previous employer or role' })}
-            {asksWork(values) && choiceField('experienceYears', 'Years of working experience', asOptions(OPTIONS.experienceYears), { cols: 5 })}
-          </div>
-        );
       case 'q-financial':
-        return (
-          <div className="apply-grid">
-            {selectField('income', 'What is your estimated annual income (USD)?', asOptions(OPTIONS.income))}
-            {selectField('liquidAssets', 'Investible and liquid assets (USD)', asOptions(OPTIONS.liquidAssets))}
-            <p className="hint apply-wide">
-              Assets include real estate (excluding the current value of your primary residence), any financial assets and investments, any cash savings and other assets of value.
-            </p>
-            {selectField('initialDeposit', 'Initial deposit range (USD)', asOptions(OPTIONS.initialDeposit))}
-            <div className="apply-spacer" aria-hidden />
-            {selectField('sourceOfWealth', 'Source of wealth', asOptions(OPTIONS.sourceOfWealth))}
-            {values.sourceOfWealth === 'Other' ? textField('sourceOfWealthOther', 'Please specify the source of your wealth', { placeholder: 'Source of wealth' }) : <div className="apply-spacer" aria-hidden />}
-            {selectField('sourceOfFunds', 'Source of funds', asOptions(OPTIONS.sourceOfFunds))}
-            {values.sourceOfFunds === 'Other' && textField('sourceOfFundsOther', 'Please specify the source of your funds', { placeholder: 'Source of funds' })}
-          </div>
-        );
       case 'q-experience':
-        return (
-          <div className="apply-grid">
-            {choiceField('expertKnowledge', 'Do you have expert knowledge and experience in the field of investment and the associated risk?', asOptions(OPTIONS.yesNo), { cols: 2 })}
-            {choiceField('regulatedEmployment', 'Have you been employed by a regulated financial institution within the last two years?', asOptions(OPTIONS.yesNo), { cols: 2 })}
-            {selectField('investmentPurpose', 'What is the purpose of your investment?', asOptions(OPTIONS.investmentPurpose))}
-            {values.investmentPurpose === 'Other' ? textField('investmentPurposeOther', 'Please specify the purpose', { placeholder: 'Purpose of your investment' }) : <div className="apply-spacer" aria-hidden />}
-            {choiceField('investmentExperience', 'How many years of trading experience do you have?', asOptions(OPTIONS.investmentExperience), { cols: 4 })}
-            {choiceField(
-              'independentExperience',
-              'Do you have independent investment experience in rolling spot FX and CFDs, including forex, metals, commodities, shares, indices, ETFs and futures?',
-              asOptions(OPTIONS.yesNo),
-              { cols: 2 }
-            )}
-          </div>
-        );
       case 'q-tax':
         return (
-          <div className="apply-grid">
-            {choiceField('usCitizen', 'Are you a citizen of the US or a US tax resident?', asOptions(OPTIONS.yesNo), { cols: 2 })}
-            {choiceField('taxResident', 'Are you a tax resident of any country?', asOptions(OPTIONS.yesNo), { cols: 2 })}
-            {values.taxResident === 'Yes' && (
-              <>
-                {countryField('taxCountry', 'Country of tax residence')}
-                {textField('tin', 'Tax identification number (TIN)', { optional: true, placeholder: 'TIN', autoComplete: 'off', hint: 'Leave empty if your country does not issue one.' })}
-              </>
-            )}
-            {choiceField('pepStatus', 'Are you a Politically Exposed Person (PEP)?', asOptions(OPTIONS.pepStatus), { cols: 3 })}
-            <p className="hint apply-wide">
-              A PEP is someone who is or has been entrusted with a prominent public function (for example a head of state, minister, senior official, judge, military officer, or executive of a state-owned company), or their close family member or associate.
-            </p>
-          </div>
+          <QuestionFlow
+            key={current.id}
+            part={current.flow}
+            values={values}
+            onChange={setValue}
+            serverErrors={serverErrors}
+            fromEnd={dir === 'back'}
+            onBack={() => go(screen - 1)}
+            onDone={() => next()}
+            onProgress={setFlowProgress}
+          />
         );
       case 'declarations':
         return declarationsField();
@@ -1309,12 +1311,13 @@ export default function LiveApplicationForm() {
       <AnimatePresence mode="wait" custom={dir} initial={false}>
         <motion.div key={SCREENS.indexOf(current)} className="ap-screen" custom={dir} variants={SCREEN_MOTION} initial="enter" animate="center" exit="exit" transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
           {head}
-          <div key={`s-${shake}`} className={shake ? 'ap-shake' : undefined}>
+          {/* the shake restarts the screen's fields; a questionnaire part keeps its place (it shows its own errors) */}
+          <div key={current.flow ? current.id : `s-${shake}`} className={shake && !current.flow ? 'ap-shake' : undefined}>
             {fieldsFor()}
           </div>
         </motion.div>
       </AnimatePresence>
-      {actions}
+      {!current.flow && actions}
       <ul className="ap-trust">
         <li>
           <LockIcon /> Encrypted and confidential
@@ -1413,9 +1416,9 @@ export default function LiveApplicationForm() {
                       <span className="ap-journey-text">
                         <strong>{s.title}</strong>
                         {partsOf(g) > 1 && state === 'current' && (
-                          <span className="ap-parts" aria-label={`Part ${current.part + 1} of ${partsOf(g)}`}>
+                          <span className="ap-parts" aria-label={`Part ${partNo(current) + 1} of ${partsOf(g)}`}>
                             {Array.from({ length: partsOf(g) }, (_, p) => (
-                              <i key={p} className={p < current.part ? 'done' : p === current.part ? 'on' : ''} />
+                              <i key={p} className={p < partNo(current) ? 'done' : p === partNo(current) ? 'on' : ''} />
                             ))}
                           </span>
                         )}
@@ -1430,7 +1433,7 @@ export default function LiveApplicationForm() {
                   </span>
                   <span className="ap-journey-text">
                     <strong>Verify your identity</strong>
-                    <small>Your ID, proof of address and a selfie, with Shufti Pro after you submit.</small>
+                    <small>{VERIFY_ITEMS}, with Shufti Pro after you submit.</small>
                   </span>
                 </motion.li>
               </AnimatePresence>

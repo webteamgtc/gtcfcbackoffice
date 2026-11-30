@@ -5,9 +5,10 @@
  * (src/lib/accountOpening.js → accountStatus), or null when nothing has been tried yet.
  * new/failed → it starts (or retries) on its own; processing → it checks again every few seconds.
  */
+import { VERIFIED_THING } from '@/lib/verificationConfig';
 import { useEffect, useState } from 'react';
 import { openMyAccount } from '@/app/actions/account';
-import { AlertIcon, CheckIcon, ClockIcon } from './icons';
+import StatusTrack from './StatusTrack';
 
 export default function AccountOpening({ initial, email }) {
   const [status, setStatus] = useState(initial === 'done' || initial === 'blocked' ? initial : 'working');
@@ -31,37 +32,37 @@ export default function AccountOpening({ initial, email }) {
     };
   }, [status, tries]);
 
-  if (status === 'done')
-    return (
-      <p className="note ok" role="status">
-        <CheckIcon /> Your account is ready. We’ve emailed your login details to {email}.
-      </p>
-    );
-  if (status === 'blocked')
-    return (
-      <p className="note warn-note" role="status">
-        <ClockIcon /> We’re finishing your account setup. Our team will contact you by email at {email}.
-      </p>
-    );
-  if (status === 'failed')
-    return (
-      <p className="note bad" role="alert">
-        <AlertIcon /> We couldn’t open your account just now.{' '}
-        <button
-          type="button"
-          className="link-btn"
-          onClick={() => {
-            setStatus('working');
-            setTries((n) => n + 1);
-          }}
-        >
-          Try again
-        </button>
-      </p>
-    );
+  // shown as a tracker of the whole journey (StatusTrack); what happens is the same as before
+  const retry = (
+    <button
+      type="button"
+      className="link-btn"
+      onClick={() => {
+        setStatus('working');
+        setTries((n) => n + 1);
+      }}
+    >
+      Try again
+    </button>
+  );
+  const setup = {
+    working: { state: 'current', title: 'Opening your account', text: 'This takes a few seconds.' },
+    done: { state: 'done', title: 'Your account is open', text: 'Everything is set up.' },
+    blocked: { state: 'waiting', title: 'Finishing your account setup', text: `Our team will contact you by email at ${email}.` },
+    failed: { state: 'bad', title: 'We couldn’t open your account just now', text: 'This is usually temporary.', action: retry }
+  }[status];
   return (
-    <p className="note warn-note" role="status">
-      <ClockIcon /> Opening your account… this takes a few seconds.
-    </p>
+    <div role="status" aria-live="polite">
+      <StatusTrack
+        steps={[
+          { state: 'done', title: 'Application submitted' },
+          { state: 'done', title: 'Identity verified', text: `Your ${VERIFIED_THING} ${VERIFIED_THING.includes('and') ? 'are' : 'is'} confirmed.` },
+          setup,
+          status === 'done'
+            ? { state: 'done', title: 'Login details sent', text: `We’ve emailed them to ${email}.` }
+            : { state: 'todo', title: 'Login details by email', text: `We’ll send them to ${email}.` }
+        ]}
+      />
+    </div>
   );
 }

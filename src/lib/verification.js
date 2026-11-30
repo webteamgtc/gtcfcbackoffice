@@ -3,6 +3,7 @@ import { query, queryOne } from '@/lib/db';
 import { LINK_ENDED, createVerification, getStatus, linkTtlMinutes, shuftiConfigured, statusFromEvent } from '@/lib/shufti';
 import { demoMode } from '@/lib/demo';
 import { countryByCode } from '@/lib/countries';
+import { SHUFTI_PROOF_OF_ADDRESS } from '@/lib/verificationConfig';
 
 /**
  * The identity verification of an application (Shufti Pro, src/lib/shufti.js), one row per application in
@@ -92,13 +93,13 @@ export async function verificationLink(applicationId, origin) {
   await query(
     `INSERT INTO client_verifications
        (application_id, provider, status, applicant_id, level_name, review_status, verification_url, url_created_at, last_event, reject_labels)
-     VALUES (?, ?, 'started', ?, 'document, face, address', ?, ?, NOW(), 'created', '[]')
+     VALUES (?, ?, 'started', ?, ?, ?, ?, NOW(), 'created', '[]')
      ON DUPLICATE KEY UPDATE
        provider = VALUES(provider), status = 'started', applicant_id = VALUES(applicant_id), level_name = VALUES(level_name),
        review_status = VALUES(review_status), review_answer = NULL, reject_type = NULL, reject_labels = '[]',
        moderation_comment = NULL, client_comment = NULL, verification_url = VALUES(verification_url),
        url_created_at = VALUES(url_created_at), last_event = VALUES(last_event)`,
-    [applicationId, PROVIDER, reference, event ?? null, verificationUrl]
+    [applicationId, PROVIDER, reference, SHUFTI_PROOF_OF_ADDRESS ? 'document, face, address' : 'document, face', event ?? null, verificationUrl]
   );
   console.info(`[shufti] application ${applicationId}: request ${reference} created`);
   return { url: verificationUrl };

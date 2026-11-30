@@ -180,6 +180,19 @@ export default async function ApplicationPage({ params }) {
         ))}
       </section>
 
+      {riskHold && (
+        <a href="#risk" className="ad-hold-banner">
+          <Icon name="alert" size={18} />
+          <span>
+            <strong>Compliance review needed before the account can be opened</strong>
+            <small>{risk?.reasons?.join(' · ')}</small>
+          </span>
+          <span className="ad-hold-go">
+            Review <Icon name="arrow" size={15} />
+          </span>
+        </a>
+      )}
+
       <div className="ad-cols">
         <div className="ad-col">
           <Section title="Personal information">
@@ -219,11 +232,46 @@ export default async function ApplicationPage({ params }) {
             <Field label="Address" wide>{text(app.address)}</Field>
           </Section>
 
-          <Section title="Financial profile" empty={noFinancial ? 'The questionnaire step is switched off for now.' : ''}>
+          {q ? (
+            <>
+              {/* the questionnaire, in the parts the client answered it */}
+              <Section title="Education and employment" hint="Questionnaire, part 1 of 4">
+                <Field label="Education">{text(app.education)}</Field>
+                <Field label="Employment">{text(app.employment)}</Field>
+                <Field label="Industry">{withOther(app.industry, app.industryOther)}</Field>
+                <Field label="Employment level">{withOther(qe.employmentLevel, qe.employmentLevelOther)}</Field>
+                <Field label="Job title">{withOther(app.occupation, app.occupationOther)}</Field>
+                <Field label="Employer">{text(app.employer)}</Field>
+                <Field label="Previous employment">{text(app.previousEmployment)}</Field>
+                <Field label="Years of experience">{text(app.experienceYears)}</Field>
+              </Section>
+              <Section title="Financial and investment profile" hint="Questionnaire, part 2 of 4 · amounts in USD" empty={app.employment === 'Student' ? 'Not asked: the client is a student.' : ''}>
+                <Field label="Annual income">{text(app.income)}</Field>
+                <Field label="Liquid assets">{text(qf.liquidAssetsUsd)}</Field>
+                <Field label="Initial deposit">{text(qf.initialDepositUsd)}</Field>
+                <Field label="Source of wealth">{withOther(qf.sourceOfWealth, qf.sourceOfWealthOther)}</Field>
+                <Field label="Source of funds">{text(app.sourceOfFunds)}</Field>
+              </Section>
+              <Section title="Knowledge and experience" hint="Questionnaire, part 3 of 4">
+                <Field label="Expert knowledge of investment">{text(qf.expertKnowledge)}</Field>
+                <Field label="Regulated financial institution (last 2 years)">{text(qf.regulatedEmploymentLast2Years)}</Field>
+                <Field label="Purpose of investment">{withOther(qf.investmentPurpose, qf.investmentPurposeOther)}</Field>
+                <Field label="Trading experience">{text(app.investmentExperience)}</Field>
+                <Field label="Independent product experience">{text(qf.independentProductExperience)}</Field>
+              </Section>
+              <Section title="Tax and PEP" hint="Questionnaire, part 4 of 4">
+                <Field label="US citizen / tax resident">{yesNo(app.usCitizen)}</Field>
+                <Field label="Tax resident of a country">{qt.taxResident === 'Yes' ? `Yes: ${countryLabel(qt.taxCountry)}` : text(qt.taxResident)}</Field>
+                <Field label="Tax identification number">{app.hasTin ? <RevealField applicationId={String(app.id)} field="tin" /> : '—'}</Field>
+                <Field label="Politically exposed person">{text(pepStatus)}</Field>
+              </Section>
+            </>
+          ) : (
+            <Section title="Financial profile" empty={noFinancial ? 'The questionnaire step is switched off for now.' : ''}>
             <Field label="Education">{text(app.education)}</Field>
             <Field label="Employment">{text(app.employment)}</Field>
             <Field label="Industry">{withOther(app.industry, app.industryOther)}</Field>
-            {q && <Field label="Employment level">{text(qe.employmentLevel)}</Field>}
+            {q && <Field label="Employment level">{withOther(qe.employmentLevel, qe.employmentLevelOther)}</Field>}
             <Field label={q ? 'Job title' : 'Occupation'}>{withOther(app.occupation, app.occupationOther)}</Field>
             <Field label="Employer">{text(app.employer)}</Field>
             <Field label="Previous employment">{text(app.previousEmployment)}</Field>
@@ -243,6 +291,7 @@ export default async function ApplicationPage({ params }) {
             <Field label="Tax identification number">{app.hasTin ? <RevealField applicationId={String(app.id)} field="tin" /> : '—'}</Field>
             <Field label="Politically exposed person">{text(pepStatus)}</Field>
           </Section>
+          )}
 
           {app.declarations.length > 0 && (
             <section className="ad-card ad-section">
@@ -250,13 +299,22 @@ export default async function ApplicationPage({ params }) {
                 <h2>Declarations</h2>
                 <p className="ad-muted">As shown to the client and confirmed on {dateTime(app.submittedAt)}.</p>
               </header>
-              <ul className="ad-declarations">
-                {app.declarations.map((d) => (
-                  <li key={d.key} className={d.accepted ? 'is-on' : 'is-off'}>
-                    <Icon name={d.accepted ? 'check' : 'x'} size={14} /> {d.text}
-                  </li>
-                ))}
-              </ul>
+              <details className="ad-decl">
+                <summary>
+                  <StatusPill tone={app.declarations.every((d) => d.accepted) ? 'ok' : 'warn'}>
+                    {app.declarations.filter((d) => d.accepted).length} of {app.declarations.length} confirmed
+                  </StatusPill>
+                  {app.declarations.some((d) => !d.accepted) && <span className="ad-muted"> Not confirmed: {app.declarations.filter((d) => !d.accepted).length}</span>}
+                  <span className="ad-decl-toggle">Show the wording</span>
+                </summary>
+                <ul className="ad-declarations">
+                  {app.declarations.map((d) => (
+                    <li key={d.key} className={d.accepted ? 'is-on' : 'is-off'}>
+                      <Icon name={d.accepted ? 'check' : 'x'} size={14} /> {d.text}
+                    </li>
+                  ))}
+                </ul>
+              </details>
             </section>
           )}
 
@@ -317,6 +375,102 @@ export default async function ApplicationPage({ params }) {
         </div>
 
         <aside className="ad-col ad-col-side">
+          {/* risk assessment first: it decides whether the account may be opened (design only; same data as before) */}
+          <section className={`ad-card ad-section ad-risk${riskHold ? ' is-held' : ''}`} id="risk">
+            <header>
+              <h2>Risk assessment</h2>
+              <p className="ad-muted">{risk ? 'Risk rating matrix, from the questionnaire.' : 'Submitted before the questionnaire: MAX gets the default values.'}</p>
+            </header>
+            {risk && (
+              <>
+                <div className="ad-risk-head">
+                  <div>
+                    <small>Rating</small>
+                    <StatusPill tone={RISK_TONE[app.riskRating] ?? 'neutral'}>{app.riskRating}</StatusPill>
+                  </div>
+                  <div>
+                    <small>Score</small>
+                    <strong>{Number(app.riskScore).toFixed(2)}</strong>
+                  </div>
+                  <div>
+                    <small>Review</small>
+                    <strong className="ad-risk-review">{riskHold ? 'Needed' : app.riskReviewedAt ? 'Approved' : 'Not needed'}</strong>
+                  </div>
+                </div>
+                {/* where the score sits on the matrix's bands: Low under 2, Medium 2–5.99, High 6 and over (scale 0–8) */}
+                <div className="ad-risk-scale" aria-hidden="true">
+                  <span className="is-low" />
+                  <span className="is-medium" />
+                  <span className="is-high" />
+                  <i style={{ left: `${Math.min(100, (Number(app.riskScore) / 8) * 100)}%` }} />
+                </div>
+                <div className="ad-risk-scale-labels" aria-hidden="true">
+                  <span>Low</span>
+                  <span>Medium</span>
+                  <span>High</span>
+                </div>
+                {risk.reasons.length > 0 && (
+                  <div className="ad-risk-reasons">
+                    <strong>{riskHold ? 'Why it needs a review' : 'Review reasons'}</strong>
+                    <ul>
+                      {risk.reasons.map((r) => (
+                        <li key={r}>
+                          <Icon name="alert" size={14} /> {r}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {app.riskReview ? (
+                  app.riskReviewedAt ? (
+                    <p className="ad-risk-approved">
+                      <Icon name="check" size={14} /> Approved by {text(app.riskReviewedBy)} on {dateTime(app.riskReviewedAt)}
+                    </p>
+                  ) : (
+                    <dl className="ad-grid ad-grid-one">
+                      <RiskReview applicationId={String(app.id)} />
+                    </dl>
+                  )
+                ) : null}
+                <table className="ad-table ad-table-tight ad-risk-table">
+                  <thead>
+                    <tr>
+                      <th>Factor</th>
+                      <th>Rating</th>
+                      <th className="ad-right">Weight</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {risk.factors.map((f) => (
+                      <tr key={f.factor}>
+                        <td>
+                          <span className="ad-cell-main">{f.factor}</span>
+                          <small>{f.factor === 'Residency' || f.factor === 'Nationality' ? countryLabel(String(f.answer).slice(0, 2)) + String(f.answer).slice(2) : f.answer}</small>
+                        </td>
+                        <td>
+                          <span className={`ad-risk-dot is-${String(f.rating).toLowerCase()}`}>{f.rating}</span>
+                        </td>
+                        <td className="ad-right ad-num">{f.weightage}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="ad-risk-profile">
+                  <div>
+                    <small>Classification</small>
+                    <strong>{text(app.clientClassification)}</strong>
+                    {risk.classification?.reasons?.length > 0 && <span>{risk.classification.reasons.join('; ')}</span>}
+                  </div>
+                  <div className={app.appropriate === 0 || app.appropriate === false ? 'is-warn' : ''}>
+                    <small>Appropriateness</small>
+                    <strong>{app.appropriate == null ? '—' : app.appropriate ? 'Appropriate' : 'Not appropriate'}</strong>
+                    <span>{risk.appropriateness?.met?.length ?? 0} of 3 criteria met{app.appropriate === 0 || app.appropriate === false ? ' · client chose to continue' : ''}</span>
+                  </div>
+                </div>
+              </>
+            )}
+          </section>
+
           <section className="ad-card ad-section">
             <header>
               <h2>Identity verification</h2>
@@ -374,65 +528,6 @@ export default async function ApplicationPage({ params }) {
               </ul>
             </section>
           )}
-
-          <section className="ad-card ad-section">
-            <header>
-              <h2>Risk assessment</h2>
-              <p className="ad-muted">{risk ? 'Risk rating matrix, from the questionnaire.' : 'Submitted before the questionnaire: MAX gets the default values.'}</p>
-            </header>
-            {risk && (
-              <dl className="ad-grid ad-grid-one">
-                <Field label="Risk rating">
-                  <StatusPill tone={RISK_TONE[app.riskRating] ?? 'neutral'}>{app.riskRating}</StatusPill> <span className="ad-muted">score {Number(app.riskScore).toFixed(2)}</span>
-                </Field>
-                <Field label="Client classification">
-                  {text(app.clientClassification)}
-                  {risk.classification?.reasons?.length > 0 && <small className="ad-muted"> · {risk.classification.reasons.join('; ')}</small>}
-                </Field>
-                <Field label="Appropriateness">
-                  {app.appropriate == null ? '—' : app.appropriate ? 'Appropriate' : 'Not appropriate (client chose to continue)'}
-                  <small className="ad-muted"> · {risk.appropriateness?.met?.length ?? 0} of 3 criteria met</small>
-                </Field>
-                <div className="ad-field-row is-wide">
-                  <dt>Factors</dt>
-                  <dd>
-                    <table className="ad-table ad-table-tight">
-                      <tbody>
-                        {risk.factors.map((f) => (
-                          <tr key={f.factor}>
-                            <td>{f.factor}</td>
-                            <td>{f.factor === 'Residency' || f.factor === 'Nationality' ? countryLabel(String(f.answer).slice(0, 2)) + String(f.answer).slice(2) : f.answer}</td>
-                            <td>{f.rating}</td>
-                            <td>{f.weightage}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </dd>
-                </div>
-                {risk.reasons.length > 0 && (
-                  <Field label="Why it needs a review" wide>
-                    <ul className="ad-reasons">
-                      {risk.reasons.map((r) => (
-                        <li key={r}>{r}</li>
-                      ))}
-                    </ul>
-                  </Field>
-                )}
-                {app.riskReview ? (
-                  app.riskReviewedAt ? (
-                    <Field label="Compliance review">
-                      Approved by {text(app.riskReviewedBy)} on {dateTime(app.riskReviewedAt)}
-                    </Field>
-                  ) : (
-                    <RiskReview applicationId={String(app.id)} />
-                  )
-                ) : (
-                  <Field label="Compliance review">Not needed</Field>
-                )}
-              </dl>
-            )}
-          </section>
 
           <section className="ad-card ad-section">
             <header>

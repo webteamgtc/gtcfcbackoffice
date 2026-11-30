@@ -1,20 +1,24 @@
 'use client';
 
 /**
- * Identity + address verification with Shufti Pro (ID document, selfie, proof of address), embedded after the application
+ * Identity verification with Shufti Pro (ID document, selfie; proof of address only if SHUFTI_PROOF_OF_ADDRESS is on in
+ * src/lib/verificationConfig.js), embedded after the application
  * is submitted. The link comes from the getVerificationLink server action (never made in the browser) and is shown in an
  * iframe. While it is open the result is pulled into our database every few seconds (syncVerification), and at once when
  * Shufti sends the iframe back to /api/shufti/done; the callback (POST /api/shufti/callback) does the same server to server.
+ * Before the link is made the client agrees to the consent text (OWN_CONSENT in src/lib/verificationConfig.js; Shufti's own
+ * consent screen is then switched off), so nothing is created at Shufti without it.
  * `status`: our stored status (statusFromEvent in src/lib/shufti.js), or null when verification hasn't started.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getVerificationLink, syncVerification } from '@/app/actions/verification';
 import { AlertIcon, CheckIcon, ClockIcon, ShieldIcon } from './icons';
+import { CONSENT_LEAD, CONSENT_LINKS, OWN_CONSENT, VERIFIED_THING, VERIFY_ACTIONS } from '@/lib/verificationConfig';
 
 const NOTES = {
   pending: { tone: 'warn', Icon: ClockIcon, text: 'Thank you. We’re checking your documents; this usually takes less than a minute.' },
-  approved: { tone: 'ok', Icon: CheckIcon, text: 'Your identity and address are verified.' },
+  approved: { tone: 'ok', Icon: CheckIcon, text: `Your ${VERIFIED_THING} ${VERIFIED_THING.includes('and') ? 'are' : 'is'} verified.` },
   rejected: { tone: 'bad', Icon: AlertIcon, text: 'We could not verify your documents. Our team will contact you about the next steps.' }
 };
 const FINAL = ['approved', 'rejected'];
@@ -27,6 +31,16 @@ export default function ShuftiVerification({ status: initialStatus = null }) {
   const [phase, setPhase] = useState('loading'); // loading → ready | error
   const [error, setError] = useState(null);
   const syncing = useRef(false);
+  // the consent (see above); a decision already stored needs none: no new request is made
+  const [consent, setConsent] = useState(false);
+  const ready = !OWN_CONSENT || consent || initialStatus === 'pending';
+  useEffect(() => {
+    if (sessionStorage.getItem('verify-consent') === '1') setConsent(true);
+  }, []);
+  const agree = () => {
+    sessionStorage.setItem('verify-consent', '1');
+    setConsent(true);
+  };
   const final = FINAL.includes(status);
 
   // Shufti's review decides: approved → /success, declined → /failed
@@ -36,7 +50,7 @@ export default function ShuftiVerification({ status: initialStatus = null }) {
   }, [status, router]);
 
   useEffect(() => {
-    if (final) return;
+    if (final || !ready) return;
     let cancelled = false;
     let timer;
     const sync = async () => {
@@ -87,7 +101,7 @@ export default function ShuftiVerification({ status: initialStatus = null }) {
     };
     // initialStatus only matters on the first run
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [final]);
+  }, [final, ready]);
 
   const note = NOTES[status];
 
@@ -99,7 +113,7 @@ export default function ShuftiVerification({ status: initialStatus = null }) {
         </span>
         <span>
           <h3 id="verify-title">Verify your identity</h3>
-          <small>Photograph your identity document, add your proof of address and take a quick selfie. It takes about 3 minutes.</small>
+          <small>{VERIFY_ACTIONS} It takes about 3 minutes.</small>
         </span>
       </div>
 
@@ -115,7 +129,9 @@ export default function ShuftiVerification({ status: initialStatus = null }) {
         </p>
       )}
 
-      {!final && status !== 'pending' && phase !== 'error' && (
+      {!ready && !final && <ConsentCard onAgree={agree} />}
+
+      {ready && !final && status !== 'pending' && phase !== 'error' && (
         <div className="verify-sdk">
           {phase === 'loading' && <p className="verify-loading">Loading secure verification…</p>}
           {url && (
@@ -139,5 +155,36 @@ export default function ShuftiVerification({ status: initialStatus = null }) {
         </p>
       )}
     </section>
+  );
+}
+
+/** The consent to tick before the verification opens. */
+function ConsentCard({ onAgree }) {
+  const [on, setOn] = useState(false);
+  return (
+    <div className="verify-consent">
+      <label>
+        <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} />
+        <span>
+          {CONSENT_LEAD}{' '}
+          {CONSENT_LINKS.map((l, i) => (
+            <span key={l.title}>
+              {i > 0 && ' and '}
+              {l.url ? (
+                <a href={l.url} target="_blank" rel="noopener noreferrer">
+                  {l.title}
+                </a>
+              ) : (
+                l.title
+              )}
+            </span>
+          ))}
+          .
+        </span>
+      </label>
+      <button type="button" className="btn" disabled={!on} onClick={onAgree}>
+        Continue to verification
+      </button>
+    </div>
   );
 }

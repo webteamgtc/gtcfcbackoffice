@@ -1,6 +1,8 @@
 // Client-side safe helpers that turn the profile + uploaded documents into the verification journey shown
 // on the dashboard. Pure functions: no database access, so client components can use them too.
 
+import { VERIFIED_THING, VERIFY_ACTIONS } from '@/lib/verificationConfig';
+
 export const DOC_LABELS = { PASSPORT: 'Passport', ID_CARD: 'National ID card', DRIVERS: "Driver's license", RESIDENCE_PERMIT: 'Residence permit', PROOF_OF_ADDRESS: 'Proof of address' };
 
 /** What the client has to provide. `types` are the Sumsub idDocType values accepted for it. */
@@ -71,7 +73,7 @@ export function journey(user, documents) {
 
   let next;
   if (verified)
-    next = { tone: 'ok', title: 'You’re verified', text: 'Your identity and address are confirmed.', href: '/success', action: 'View your account' };
+    next = { tone: 'ok', title: 'You’re verified', text: `Your ${VERIFIED_THING} ${VERIFIED_THING.includes('and') ? 'are' : 'is'} confirmed.`, href: '/success', action: 'View your account' };
   else if (user.verificationStatus === 'rejected')
     next = { tone: 'bad', title: 'We could not verify your identity', text: 'Our team will contact you by email about the next steps.', href: '/failed', action: 'See details' };
   else if (user.verificationStatus === 'resubmit')
@@ -79,7 +81,7 @@ export function journey(user, documents) {
   else if (sumsub === 'pending')
     next = { tone: 'warn', title: 'We’re checking your documents', text: 'You don’t need to do anything right now. This usually takes less than a minute.', href: '/apply', action: 'View verification' };
   else if (!documents.length)
-    next = { tone: 'brand', title: 'Verify your identity', text: 'Photograph your identity document, add your proof of address and take a quick selfie. It takes about 3 minutes.', href: '/apply', action: 'Start verification' };
+    next = { tone: 'brand', title: 'Verify your identity', text: `${VERIFY_ACTIONS} It takes about 3 minutes.`, href: '/apply', action: 'Start verification' };
   else if (todo?.status === 'rejected')
     next = { tone: 'bad', title: `Upload a new ${todo.noun}`, text: `Your last ${todo.noun} could not be accepted. ${todo.hint}`, req: todo };
   else if (todo) next = { tone: 'brand', title: `Upload your ${todo.noun}`, text: todo.hint, req: todo };

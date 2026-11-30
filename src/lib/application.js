@@ -123,6 +123,11 @@ export const PROFESSIONAL_ASSETS = '1,100,000 or more';
 export const asksWork = (v) => ['Employed', 'Self-Employed', 'Retired'].includes(v?.employment);
 /** Students skip previous employment too (straight to the financial profile). */
 export const asksPreviousEmployment = (v) => Boolean(v?.employment) && v.employment !== 'Student';
+/**
+ * Students skip the whole "Financial and investment profile" part (income, liquid assets, initial deposit, source of
+ * wealth, source of funds). Unemployed and homemakers skip the work questions and go straight to previous employment.
+ */
+export const asksFinancial = (v) => v?.employment !== 'Student';
 export const isPep = (v) => Boolean(v?.pepStatus) && v.pepStatus !== 'No';
 
 /**
@@ -153,15 +158,15 @@ export function appropriateness(v) {
 
 export const CLASSIFICATION_TEXT = {
   Professional:
-    'I hereby acknowledge that, based on the information provided in this application, GTC has assessed and classified me as a Professional Investor. I confirm that the information provided in support of my classification is true, accurate and complete, and undertake to notify GTC immediately of any changes that may affect my eligibility for this classification. I acknowledge that GTC will notify me if I cease to meet the applicable classification requirements.',
+    'I hereby acknowledge that, based on the information provided in this application, GTCFX has assessed and classified me as a Professional Investor. I confirm that the information provided in support of my classification is true, accurate and complete, and undertake to notify GTCFX immediately of any changes that may affect my eligibility for this classification. I acknowledge that GTCFX will notify me if I cease to meet the applicable classification requirements.',
   Retail:
-    'I hereby acknowledge that, based on the information provided in this application, GTC has assessed and classified me as a Retail Investor. I confirm that the information provided in support of my classification is true, accurate and complete, and undertake to notify GTC immediately of any changes that may affect my eligibility for this classification. I acknowledge that GTC will notify me if I cease to meet the applicable classification requirements.'
+    'I hereby acknowledge that, based on the information provided in this application, GTCFX has assessed and classified me as a Retail Investor. I confirm that the information provided in support of my classification is true, accurate and complete, and undertake to notify GTCFX immediately of any changes that may affect my eligibility for this classification. I acknowledge that GTCFX will notify me if I cease to meet the applicable classification requirements.'
 };
 export const APPROPRIATENESS_TEXT = {
   appropriate:
-    'I hereby acknowledge that, based on the information and responses provided in this application, GTC has assessed my knowledge, experience and understanding of the relevant financial products and services and determined that I am considered appropriate to access the products and services offered by the Broker. I acknowledge that this assessment is based on the information provided by me, and undertake to notify GTC immediately of any changes to such information that may affect the outcome of my appropriateness assessment.',
+    'I hereby acknowledge that, based on the information and responses provided in this application, GTCFX has assessed my knowledge, experience and understanding of the relevant financial products and services and determined that I am considered appropriate to access the products and services offered by the Broker. I acknowledge that this assessment is based on the information provided by me, and undertake to notify GTCFX immediately of any changes to such information that may affect the outcome of my appropriateness assessment.',
   notAppropriate:
-    'I hereby acknowledge that, based on the information and responses provided in this application, GTC has assessed my knowledge, experience and understanding of the relevant financial products and services and determined that I may not be considered appropriate to access the products and services offered by the Broker. I understand that trading in financial products for which I have been assessed as not appropriate may expose me to risks that I may not fully understand or be adequately equipped to manage, including the risk of losing some or all of my invested capital. I confirm to continue with my application after fully understanding the risk. I acknowledge that this assessment is based on the information provided by me, and undertake to notify GTC immediately of any changes to such information that may affect the outcome of my appropriateness assessment.'
+    'I hereby acknowledge that, based on the information and responses provided in this application, GTCFX has assessed my knowledge, experience and understanding of the relevant financial products and services and determined that I may not be considered appropriate to access the products and services offered by the Broker. I understand that trading in financial products for which I have been assessed as not appropriate may expose me to risks that I may not fully understand or be adequately equipped to manage, including the risk of losing some or all of my invested capital. I confirm to continue with my application after fully understanding the risk. I acknowledge that this assessment is based on the information provided by me, and undertake to notify GTCFX immediately of any changes to such information that may affect the outcome of my appropriateness assessment.'
 };
 
 /**
@@ -170,26 +175,28 @@ export const APPROPRIATENESS_TEXT = {
  * `classification` / `appropriateness`: their text is the outcome shown above (CLASSIFICATION_TEXT / APPROPRIATENESS_TEXT).
  */
 export const DECLARATIONS = [
-  { key: 'declTrue', text: 'I confirm that all information provided in this application is true, accurate, and complete to the best of my knowledge and I authorize GTC to verify all or any of such information, from whatever sources it considers appropriate.' },
+  { key: 'declTrue', text: 'I confirm that all information provided in this application is true, accurate, and complete to the best of my knowledge and I authorize GTCFX to verify all or any of such information, from whatever sources it considers appropriate.' },
   { key: 'declNotUs', text: 'I hereby declare and confirm that I am not a U.S. Person for the purposes of applicable U.S. laws and regulations, and that all information provided in this regard is true, accurate, and complete.' },
-  { key: 'declDocuments', documents: true, text: 'I have read, understood, and agree to be bound by the terms of the following documents:' },
+  { key: 'declDocuments', documents: true, text: 'I have read, understood, and agree to be bound by the terms of the following documents' },
   { key: 'declClassification', classification: true },
   { key: 'declAppropriateness', appropriateness: true },
-  { key: 'declWebsite', text: 'I have read, understood, and had full access to the GTC website.' },
-  { key: 'declApproval', text: 'I understand that the final onboarding approval and investment eligibility are determined by the relevant Service Provider independently of GTC, and that GTC’s introduction does not guarantee acceptance by the relevant Service Provider.' },
+  { key: 'declWebsite', text: 'I have read, understood, and had full access to the GTCFX website.' },
+  { key: 'declApproval', text: 'I understand that the final onboarding approval and investment eligibility are determined by the relevant Service Provider independently of GTCFX, and that GTCFX’s introduction does not guarantee acceptance by the relevant Service Provider.' },
   { key: 'declMargin', text: 'I understand the nature and risks of margin trading. I understand that I can incur losses significantly greater than the original amount which I was initially required to deposit to open a margin transaction. I understand that if my losses exceed the funds in my account, I will be required to cover these losses.' },
   { key: 'declServiceProvider', text: 'I understand that all trading or account-related matters must be directed to the relevant Service Provider.' },
   { key: 'declData', text: 'I consent to data sharing, including for credit referencing purposes and that my personal data will be processed in accordance with UAE Federal Law No. 45/2021.' },
-  { key: 'declConflict', optional: true, text: 'I hereby declare that I have no actual, potential or perceived conflict of interest with GTC, including through affiliation or employment with GTC, a regulatory body or financial institution; holding a position as an officer, director or shareholder (10% or more) in a listed or regulated company; or being a current or former Politically Exposed Person (PEP) or affiliated with a PEP, or a Public Official.' },
+  { key: 'declConflict', optional: true, text: 'I hereby declare that I have no actual, potential or perceived conflict of interest with GTCFX, including through affiliation or employment with GTCFX, a regulatory body or financial institution; holding a position as an officer, director or shareholder (10% or more) in a listed or regulated company; or being a current or former Politically Exposed Person (PEP) or affiliated with a PEP, or a Public Official.' },
   { key: 'declConvictions', text: 'I have never been convicted of any offence of money laundering, fraud, bribery or corruption or any other criminal offence or subject to ongoing regulatory or legal action(s).' },
-  { key: 'declUnsuitable', text: 'I understand that GTC may determine that an introduction or financial product is unsuitable or inappropriate for me and may decline to proceed accordingly. If I choose to proceed following such notification, I acknowledge that GTC will record my insistence and proceed on that basis only.' }
+  { key: 'declUnsuitable', text: 'I understand that GTCFX may determine that an introduction or financial product is unsuitable or inappropriate for me and may decline to proceed accordingly. If I choose to proceed following such notification, I acknowledge that GTCFX will record my insistence and proceed on that basis only.' },
+  { key: 'declOwnInitiative', text: 'I confirm that I approached GTCFX on my own initiative and of my own free will. GTCFX has not contacted, solicited, marketed or advertised its products or services to me, and does not directly distribute its products or services in my country of residence.' },
+  { key: 'declLocalLaws', text: 'I understand that the laws or regulations of my country of residence may restrict or prohibit residents from opening trading accounts with foreign brokers. By proceeding with my application to GTCFX, I confirm that I understand the implications and risks of doing so, and that I am solely responsible for ensuring compliance with the laws and regulations of my country of residence.' }
 ];
 
 /** The text the client confirmed for one declaration (the outcome-dependent ones use the client's answers). */
 export function declarationText(d, v) {
   if (d.classification) return CLASSIFICATION_TEXT[classification(v).value];
   if (d.appropriateness) return APPROPRIATENESS_TEXT[appropriateness(v).appropriate ? 'appropriate' : 'notAppropriate'];
-  if (d.documents) return `${d.text} ${BRAND.legalDocuments.map((x) => x.title).join('; ')}.`;
+  if (d.documents) return `${d.text}: ${BRAND.legalDocumentsUrl}`; // the page the client was linked to
   return d.text;
 }
 export const AGREEMENT_TEXT =
@@ -257,6 +264,7 @@ export const EMPTY_APPLICATION = {
   industry: '',
   industryOther: '',
   employmentLevel: '',
+  employmentLevelOther: '', // asked when the level is "Other"
   occupation: '', // job title
   occupationOther: '',
   employer: '',
@@ -325,7 +333,7 @@ export const STEP_FIELDS = {
   identity: ['nationality', 'idType', 'idFront', 'idBack', 'idLastName', 'idFirstName', 'idNumber'],
   address: ['poaFile', 'poaCountry', 'postalCode', 'address', 'proofDate'],
   questionnaire: [
-    'education', 'employment', 'industry', 'industryOther', 'employmentLevel', 'occupation', 'occupationOther', 'employer', 'previousEmployment',
+    'education', 'employment', 'industry', 'industryOther', 'employmentLevel', 'employmentLevelOther', 'occupation', 'occupationOther', 'employer', 'previousEmployment',
     'experienceYears', 'income', 'liquidAssets', 'initialDeposit', 'sourceOfWealth', 'sourceOfWealthOther', 'sourceOfFunds', 'sourceOfFundsOther',
     'expertKnowledge', 'regulatedEmployment', 'investmentPurpose', 'investmentPurposeOther', 'investmentExperience', 'independentExperience',
     'usCitizen', 'taxResident', 'taxCountry', 'tin', 'pepStatus'
@@ -343,7 +351,7 @@ export const STEP_FIELDS = {
 /** Index of the first step that has one of `errors`' fields (-1 when none). */
 export const firstStepWithError = (errors) => STEPS.findIndex((s) => STEP_FIELDS[s.key].some((k) => errors[k]));
 
-const LIMITS = { phoneToken: 2000, emailToken: 2000, flatNumber: 50, buildingName: 150, streetAddress: 300, city: 100, regAddress: 300, repAddress: 300, address: 300, idNumber: 40, postalCode: 20, tin: 40, employer: 120, previousEmployment: 120, industryOther: 120, occupationOther: 120, sourceOfWealthOther: 200, sourceOfFundsOther: 200, investmentPurposeOther: 200 };
+const LIMITS = { phoneToken: 2000, emailToken: 2000, flatNumber: 50, buildingName: 150, streetAddress: 300, city: 100, regAddress: 300, repAddress: 300, address: 300, idNumber: 40, postalCode: 20, tin: 40, employer: 120, previousEmployment: 120, industryOther: 120, employmentLevelOther: 120, occupationOther: 120, sourceOfWealthOther: 200, sourceOfFundsOther: 200, investmentPurposeOther: 200 };
 
 /** Trimmed copy of the values (from a plain object or FormData). */
 export function readApplication(src) {
@@ -484,17 +492,21 @@ export function validateStep(key, v) {
       oneOf(e, v, 'industry', OPTIONS.industry, 'Please choose your industry.');
       if (v.industry === 'Other') need(e, v, 'industryOther', 'Please describe your industry.');
       oneOf(e, v, 'employmentLevel', OPTIONS.employmentLevel, 'Please choose your employment level.');
+      if (v.employmentLevel === 'Other') need(e, v, 'employmentLevelOther', 'Please describe your employment level.');
       oneOf(e, v, 'occupation', OPTIONS.occupation, 'Please choose your job title.');
       if (v.occupation === 'Other') need(e, v, 'occupationOther', 'Please enter your job title.');
       oneOf(e, v, 'experienceYears', OPTIONS.experienceYears, 'Please choose your years of working experience.');
     }
-    oneOf(e, v, 'income', OPTIONS.income, 'Please choose your estimated annual income.');
-    oneOf(e, v, 'liquidAssets', OPTIONS.liquidAssets, 'Please choose your investible and liquid assets.');
-    oneOf(e, v, 'initialDeposit', OPTIONS.initialDeposit, 'Please choose your initial deposit range.');
-    oneOf(e, v, 'sourceOfWealth', OPTIONS.sourceOfWealth, 'Please choose the source of your wealth.');
-    if (v.sourceOfWealth === 'Other') need(e, v, 'sourceOfWealthOther', 'Please specify the source of your wealth.');
-    oneOf(e, v, 'sourceOfFunds', OPTIONS.sourceOfFunds, 'Please choose the source of your funds.');
-    if (v.sourceOfFunds === 'Other') need(e, v, 'sourceOfFundsOther', 'Please specify the source of your funds.');
+    // students skip this whole part
+    if (asksFinancial(v)) {
+      oneOf(e, v, 'income', OPTIONS.income, 'Please choose your estimated annual income.');
+      oneOf(e, v, 'liquidAssets', OPTIONS.liquidAssets, 'Please choose your investible and liquid assets.');
+      oneOf(e, v, 'initialDeposit', OPTIONS.initialDeposit, 'Please choose your initial deposit range.');
+      oneOf(e, v, 'sourceOfWealth', OPTIONS.sourceOfWealth, 'Please choose the source of your wealth.');
+      if (v.sourceOfWealth === 'Other') need(e, v, 'sourceOfWealthOther', 'Please specify the source of your wealth.');
+      oneOf(e, v, 'sourceOfFunds', OPTIONS.sourceOfFunds, 'Please choose the source of your funds.');
+      if (v.sourceOfFunds === 'Other') need(e, v, 'sourceOfFundsOther', 'Please specify the source of your funds.');
+    }
     yesNo('expertKnowledge', 'Please answer this question.');
     yesNo('regulatedEmployment', 'Please answer this question.');
     oneOf(e, v, 'investmentPurpose', OPTIONS.investmentPurpose, 'Please choose the purpose of your investment.');
