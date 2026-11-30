@@ -6,7 +6,10 @@ import { cat5Configured } from '@/lib/cat5';
 import { demoMode } from '@/lib/demo';
 import '@/app/apply/apply.css';
 
-export const metadata = { title: `Verified | ${BRAND.name}` };
+export const metadata = {
+  title: 'Identity Verified',
+  description: `Your identity has been verified. ${BRAND.name} will review your application and contact you with the next steps.`
+};
 
 /**
  * Shufti Pro accepted the client (redirected here by ShuftiVerification). The account is then opened in MAX

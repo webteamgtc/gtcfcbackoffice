@@ -7,7 +7,10 @@ import { BRAND } from '@/lib/brand';
 import { getCurrentUser } from '@/lib/user';
 import LoginForm from './LoginForm';
 
-export const metadata = { title: `Application status | ${BRAND.name}` };
+export const metadata = {
+  title: 'Check Your Application Status',
+  description: `Sign in to see the progress of your ${BRAND.name} application and what happens next.`
+};
 
 /**
  * Application status: a client who has applied signs in with their e-mail and a code sent to it (no password), then

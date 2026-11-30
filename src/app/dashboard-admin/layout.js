@@ -1,8 +1,7 @@
 import './admin.css';
 import { requireAdmin } from '@/lib/admin';
-import { BRAND } from '@/lib/brand';
 
-export const metadata = { title: `Back office | ${BRAND.name}`, robots: { index: false, follow: false } };
+export const metadata = { title: 'Back Office', robots: { index: false, follow: false } };
 
 export default async function AdminLayout({ children }) {
   // sends a visitor who is not signed in to the sign-in page before anything (even the loading skeleton) is sent;
