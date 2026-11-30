@@ -1,13 +1,14 @@
 import 'server-only';
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { OWN_CONSENT, SHUFTI_PROOF_OF_ADDRESS } from '@/lib/verificationConfig';
 
 /**
- * Shufti Pro (identity + address verification) server API. Configure in .env:
+ * Shufti Pro (identity verification, + address when SHUFTI_PROOF_OF_ADDRESS is on) server API. Configure in .env:
  *   SHUFTI_CLIENT_ID      Client ID (Shufti back office → Settings → API keys)
  *   SHUFTI_SECRET_KEY     the Secret Key shown with it (server only)
  *   SHUFTI_BASE_URL       optional, default https://api.shuftipro.com
  *   SHUFTI_TTL_MINUTES    optional, how long a verification link stays valid (default 60)
- *   SHUFTI_ADDRESS_TYPES  optional, accepted proof of address documents, comma separated (default utility_bill,bank_statement)
+ *   SHUFTI_ADDRESS_TYPES  optional, accepted proof of address documents when asked for (default utility_bill,bank_statement)
  *   SHUFTI_AML            optional, "true" adds Shufti's AML background check (name + date of birth) to the verification
  *   SHUFTI_CALLBACK_URL   optional, public URL of POST /api/shufti/callback; defaults to this site's when it isn't localhost
  * Every request uses HTTP Basic auth (Client ID : Secret Key). Responses and callbacks carry a `Signature` header:
@@ -84,7 +85,7 @@ const list = (s, fallback) =>
     .filter(Boolean);
 
 /**
- * Starts an on-site verification (ID document with OCR, selfie, proof of address) → { reference, event, verificationUrl }.
+ * Starts an on-site verification (ID document with OCR, selfie; proof of address only when SHUFTI_PROOF_OF_ADDRESS) → { reference, event, verificationUrl }.
  * Blank fields in the services ask Shufti to read them from the document; only the address is given (`fullAddress`, the
  * residential address from our form), because Shufti's address check requires one to compare the proof of address with.
  * `country`: ISO alpha-2 of residence (limits nothing, preselects); `redirectUrl`: where Shufti sends the browser (inside
@@ -102,7 +103,7 @@ export async function createVerification({ reference, email, country, language =
     allow_retry: '1',
     show_privacy_policy: '1',
     show_results: '1',
-    show_consent: '1',
+    show_consent: OWN_CONSENT ? '0' : '1', // OWN_CONSENT: the client already agreed in the portal (src/lib/verificationConfig.js)
     show_feedback_form: '0',
     ttl: linkTtlMinutes(),
     ...(redirectUrl ? { redirect_url: redirectUrl } : {}),
@@ -119,14 +120,18 @@ export async function createVerification({ reference, email, country, language =
       fetch_enhanced_data: '1',
       supported_types: ['id_card', 'passport', 'driving_license']
     },
-    // Shufti's standard address check compares the proof of address with this address (required), loosely
-    address: {
-      name: '',
-      full_address: fullAddress ?? '',
-      address_fuzzy_match: '1',
-      issue_date: '',
-      supported_types: list(process.env.SHUFTI_ADDRESS_TYPES, 'utility_bill,bank_statement')
-    },
+    // proof of address (off by default, src/lib/verificationConfig.js): Shufti compares it with the address given, loosely
+    ...(SHUFTI_PROOF_OF_ADDRESS
+      ? {
+          address: {
+            name: '',
+            full_address: fullAddress ?? '',
+            address_fuzzy_match: '1',
+            issue_date: '',
+            supported_types: list(process.env.SHUFTI_ADDRESS_TYPES, 'utility_bill,bank_statement')
+          }
+        }
+      : {}),
     ...(process.env.SHUFTI_AML === 'true' ? { background_checks: { name: { first_name: firstName ?? '', last_name: lastName ?? '' }, dob: dob ?? '' } } : {})
   };
   const data = await post('/', payload);

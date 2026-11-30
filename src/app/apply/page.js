@@ -1,3 +1,4 @@
+import { VERIFY_ITEMS } from '@/lib/verificationConfig';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import Logo from '@/app/components/Logo';
@@ -25,7 +26,7 @@ export const metadata = {
 const HOW = [
   { Icon: UserIcon, title: 'Personal information', text: 'Your name, date of birth, country and nationality.' },
   { Icon: FileIcon, title: 'Client agreement', text: 'Read and sign electronically (companies add their details and license).' },
-  { Icon: ShieldIcon, title: 'Verify your identity', text: 'Your ID, proof of address, and a selfie with Shufti Pro. We then review your application.' }
+  { Icon: ShieldIcon, title: 'Verify your identity', text: `${VERIFY_ITEMS} with Shufti Pro. We then review your application.` }
 ];
 
 async function currentApplicant() {

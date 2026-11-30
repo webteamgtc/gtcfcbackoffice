@@ -1,5 +1,9 @@
 import 'server-only';
 import { BRAND } from '@/lib/brand';
+import { VERIFY_ACTIONS } from '@/lib/verificationConfig';
+
+// what the client does in the verification step, in the middle of a sentence
+const verifyActions = VERIFY_ACTIONS.charAt(0).toLowerCase() + VERIFY_ACTIONS.slice(1);
 
 /**
  * Outgoing e-mail through Mailgun (client and sender in src/config/nodemailer.js; same as POST /api/otp-smtp).
@@ -30,12 +34,12 @@ function layout(title, bodyHtml) {
 export function applicationReceivedEmail({ name, reference }) {
   return {
     subject: `We've received your application | ${BRAND.name}`,
-    text: `Hello ${name},\n\nThank you. We've received your application (reference ${reference}).\n\nIf you haven't yet, please complete the identity verification on our website: photograph your identity document and proof of address, and take a quick selfie. Our team will then review your application and contact you about the next steps.\n\n${BRAND.name}`,
+    text: `Hello ${name},\n\nThank you. We've received your application (reference ${reference}).\n\nIf you haven't yet, please complete the identity verification on our website: ${verifyActions} Our team will then review your application and contact you about the next steps.\n\n${BRAND.name}`,
     html: layout(
       'Application received',
       `<p>Hello ${esc(name)},</p><p>Thank you. We've received your application.</p>
 <p style="margin:18px 0;padding:12px 16px;background:#f6eee4;border-radius:10px">Reference: <strong>${esc(reference)}</strong></p>
-<p>If you haven't yet, please complete the identity verification on our website: photograph your identity document and proof of address, and take a quick selfie.</p>
+<p>If you haven't yet, please complete the identity verification on our website: ${verifyActions}</p>
 <p>Our team will then review your application and contact you about the next steps.</p>`
     )
   };

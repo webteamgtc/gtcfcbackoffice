@@ -24,6 +24,7 @@
  * questionnaire parts), the form card sits on the right; on phones the panel becomes a header with a progress bar.
  * Styles: src/app/apply/apply.css.
  */
+import { VERIFY_ITEMS } from '@/lib/verificationConfig';
 import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import dynamic from 'next/dynamic';
 import { AnimatePresence, MotionConfig, motion, useSpring, useTransform } from 'motion/react';
@@ -1432,7 +1433,7 @@ export default function LiveApplicationForm() {
                   </span>
                   <span className="ap-journey-text">
                     <strong>Verify your identity</strong>
-                    <small>Your ID, proof of address and a selfie, with Shufti Pro after you submit.</small>
+                    <small>{VERIFY_ITEMS}, with Shufti Pro after you submit.</small>
                   </span>
                 </motion.li>
               </AnimatePresence>
