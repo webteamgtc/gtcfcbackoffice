@@ -5,6 +5,7 @@
  * (src/lib/accountOpening.js → accountStatus), or null when nothing has been tried yet.
  * new/failed → it starts (or retries) on its own; processing → it checks again every few seconds.
  */
+import { VERIFIED_THING } from '@/lib/verificationConfig';
 import { useEffect, useState } from 'react';
 import { openMyAccount } from '@/app/actions/account';
 import StatusTrack from './StatusTrack';
@@ -55,7 +56,7 @@ export default function AccountOpening({ initial, email }) {
       <StatusTrack
         steps={[
           { state: 'done', title: 'Application submitted' },
-          { state: 'done', title: 'Identity verified', text: 'Your ID and address are confirmed.' },
+          { state: 'done', title: 'Identity verified', text: `Your ${VERIFIED_THING} ${VERIFIED_THING.includes('and') ? 'are' : 'is'} confirmed.` },
           setup,
           status === 'done'
             ? { state: 'done', title: 'Login details sent', text: `We’ve emailed them to ${email}.` }

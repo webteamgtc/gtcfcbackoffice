@@ -30,7 +30,7 @@ export async function sendOtpEmail({ email, firstName, otp }) {
           <p style="line-height:30px;padding-top:20px;">Best Regards,<br><strong style="color:#192055;">GTCFX Team</strong></p>
         </td></tr>
         <tr><td style="padding:20px 0;font-size:9px;line-height:13px;color:#000;">
-          <p>Company name: GTC FX / Website: www.gtcfx.com / Email: support@gtcfx.com</p>
+          <p>Company name: GTCFX / Website: www.gtcfx.com / Email: support@gtcfx.com</p>
           <p>Disclaimers: The information in this email is for general purposes only and does not constitute personal financial advice. Investing in contract for difference products carries significant risks and may not be suitable for all investors.</p>
           <p>Note that our products and services are not available in restricted countries.</p>
         </td></tr>

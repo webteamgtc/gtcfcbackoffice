@@ -13,10 +13,10 @@ export const BRAND = {
   // `declaration`: the text of its checkbox (default AGREEMENT_TEXT in src/lib/application.js)
   agreements: [
     {
-      title: 'Client Agreement',
+      title: 'Client Agreement - CAT5',
       url: '/client-agreement.pdf', // public/client-agreement.pdf
       declaration:
-        'I confirm that I have carefully read all the Client Terms of Business, and understand that GTCFX Securities Brokers L.L.C acts solely as an introducing entity, facilitating my introduction to the relevant Service Provider, and is not the provider of the financial products or services offered. I understand that my contractual relationship for such products and services will be directly with the Service Provider. I agree to sign this legally binding contract and accept the associated responsibilities. I understand and agree that this electronic signature is equivalent to a handwritten signature.'
+        'I confirm that I have carefully read all the Client Agreement - CAT5, and understand that GTCFX Securities Brokers L.L.C acts solely as an introducing entity, facilitating my introduction to the relevant Service Provider, and is not the provider of the financial products or services offered. I understand that my contractual relationship for such products and services will be directly with the Service Provider. I agree to sign this legally binding contract and accept the associated responsibilities. I understand and agree that this electronic signature is equivalent to a handwritten signature.'
     },
     { title: 'Risk Acknowledgement and Disclosure', url: '' }
   ],

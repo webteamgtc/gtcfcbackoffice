@@ -431,6 +431,11 @@ a { color: inherit; }
 .verify-frame { display: block; width: 100%; height: min(760px, 82vh); min-height: 560px; border: 0; background: #fff; }
 .verify-alt { margin: 0; text-align: center; font-size: 13px; color: var(--muted); }
 .verify-alt a { color: var(--brand); font-weight: 600; }
+.verify-consent { display: flex; flex-direction: column; gap: 14px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 16px; background: #f8f9fd; }
+.verify-consent label { display: flex; align-items: flex-start; gap: 12px; font-size: 14px; line-height: 1.5; cursor: pointer; }
+.verify-consent input { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; accent-color: var(--brand); }
+.verify-consent a { color: var(--brand); font-weight: 600; }
+.verify-consent .btn:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
 .verify-switch { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .verify-switch .link-btn { align-self: auto; color: var(--brand); }
 
