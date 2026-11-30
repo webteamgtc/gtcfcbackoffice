@@ -27,7 +27,7 @@ const normEmail = (email) => String(email ?? '').trim().toLowerCase();
 function signedHeaders(email) {
   if (!cat5Configured()) throw new Cat5Error('CAT5_API_BASE_URL / CAT5_SIGN_KEY are not set');
   const timestamp = Math.floor(Date.now() / 1000).toString();
-  const signature = createHash('md5').update(normEmail(email) + timestamp + process.env.CAT5_SIGN_KEY).digest('hex');
+  const signature = createHash('md5').update(normEmail(email) + timestamp + String(process.env.CAT5_SIGN_KEY).trim().replace(/^['"]|['"]$/g, '')).digest('hex');
   return { 'X-CAT5-Timestamp': timestamp, 'X-CAT5-Signature': signature };
 }
 
