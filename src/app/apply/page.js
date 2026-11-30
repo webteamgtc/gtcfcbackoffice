@@ -10,7 +10,10 @@ import { getCurrentUser } from '@/lib/user';
 import '@fontsource/great-vibes/latin-400.css'; // signature on the agreement step (bundled, no request to Google)
 import './apply.css';
 
-export const metadata = { title: `Apply | ${BRAND.name}` };
+export const metadata = {
+  title: 'Apply Online',
+  description: `Start your application with ${BRAND.legalName}. Share your details, verify your identity securely and let our team review your application.`
+};
 
 /**
  * Client application. Signed out: the animated step-by-step form (LiveApplicationForm draws its own frame).

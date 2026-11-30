@@ -3,7 +3,10 @@ import { BRAND } from '@/lib/brand';
 import StatusTrack from '@/app/components/StatusTrack';
 import '@/app/apply/apply.css';
 
-export const metadata = { title: `Verification unsuccessful | ${BRAND.name}` };
+export const metadata = {
+  title: 'Verification Unsuccessful',
+  description: `We could not verify your identity this time. Please try again or contact ${BRAND.name} for help.`
+};
 
 /**
  * Shufti Pro declined the client (redirected here by ShuftiVerification): for good ('rejected') or asking for new documents
