@@ -144,13 +144,22 @@ export const getStatus = (reference) => post('/status', { reference });
 export async function downloadProof(url, accessToken) {
   const u = new URL(url);
   if (accessToken && !u.searchParams.has('access_token')) u.searchParams.set('access_token', accessToken);
+  // The link with its access token first (signed storage links refuse a second credential), then with our Basic auth.
+  const tries = accessToken ? [{ Accept: '*/*' }, { Accept: '*/*', Authorization: auth() }] : [{ Accept: '*/*', Authorization: auth() }];
   let res;
-  try {
-    res = await fetch(u, { headers: { Authorization: auth(), Accept: '*/*' }, cache: 'no-store', signal: AbortSignal.timeout(60_000) });
-  } catch (err) {
-    throw new ShuftiError(`Shufti proof download: ${err.message}`);
+  for (const headers of tries) {
+    try {
+      res = await fetch(u, { headers, cache: 'no-store', redirect: 'follow', signal: AbortSignal.timeout(60_000) });
+    } catch (err) {
+      throw new ShuftiError(`Shufti proof download: ${err.message}`);
+    }
+    if (res.ok || (res.status !== 401 && res.status !== 403)) break;
   }
-  if (!res.ok) throw new ShuftiError(`Shufti proof download → HTTP ${res.status}`, { status: res.status });
+  if (!res.ok) {
+    const why = (await res.text().catch(() => '')).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+    console.error(`[shufti] proof download ${u.host}${u.pathname.slice(0, 40)}… → HTTP ${res.status}${why ? `: ${why}` : ''}`);
+    throw new ShuftiError(`Shufti proof download → HTTP ${res.status}${why ? ` (${why})` : ''}`, { status: res.status });
+  }
   return { buffer: Buffer.from(await res.arrayBuffer()), contentType: (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase() };
 }
 
