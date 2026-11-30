@@ -338,3 +338,48 @@
 .ad-decl .ad-declarations { margin-top: 12px; }
 @media (max-width: 640px) { .ad-risk-head, .ad-risk-profile { grid-template-columns: 1fr; } .ad-hold-banner { flex-wrap: wrap; } }
 .ad-risk-cell { display: inline-flex; align-items: center; gap: 8px; }
+
+/* ───────── management pages: risk matrix, activity log, admin users, my account ───────── */
+.ad-page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.ad-page-head p { max-width: 760px; }
+.ad-ok-text { color: #15803d; font-size: 13px; font-weight: 600; }
+.ad-mform { display: grid; gap: 14px; }
+.ad-mform-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; }
+.ad-ctl { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; color: var(--muted); min-width: 0; }
+.ad-ctl input, .ad-ctl select, .ad-ctl textarea, .ad-in {
+  min-height: 40px; padding: 7px 11px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 400; color: var(--text); width: 100%;
+}
+.ad-ctl textarea { min-height: 70px; resize: vertical; }
+.ad-ctl input:focus, .ad-ctl select:focus, .ad-ctl textarea:focus, .ad-in:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.ad-in-num { width: 92px; text-align: right; }
+.ad-in-sm { min-height: 34px; padding: 4px 8px; font-size: 13px; }
+.ad-check-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--text); white-space: nowrap; }
+.ad-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ad-sticky-bar { position: sticky; bottom: 12px; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 16px; border-radius: 16px; background: var(--navy); color: #fff; box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.7); }
+.ad-sticky-bar .ad-in { flex: 1 1 280px; color: var(--text); }
+.ad-sticky-bar .ad-error-text { color: #ffb4b4; }
+.ad-sticky-bar .ad-ok-text { color: #9ff0c6; }
+.ad-mtable { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ad-mtable th { text-align: left; font-size: 11.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.ad-mtable td { padding: 8px 10px; border-bottom: 1px solid #eef0f6; vertical-align: middle; }
+.ad-mtable tr.is-changed td { background: #fff8e6; }
+.ad-mtable-scroll { max-height: 520px; overflow: auto; border: 1px solid #eef0f6; border-radius: 12px; }
+.ad-mtable-scroll th { position: sticky; top: 0; background: #fff; z-index: 1; }
+.ad-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ad-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: var(--navy); cursor: pointer; }
+.ad-chip.is-active { background: var(--navy); border-color: var(--navy); color: #fff; }
+.ad-chip b { font-weight: 700; opacity: 0.7; }
+.ad-r-Low { color: #15803d; } .ad-r-Medium { color: #b45309; } .ad-r-High { color: #b91c1c; } .ad-r-Restricted { color: #fff; background: #7f1d1d; border-radius: 6px; padding: 0 6px; }
+.ad-log-details summary { cursor: pointer; color: var(--brand); font-size: 12.5px; font-weight: 600; }
+.ad-log-details pre, .ad-pre { margin: 6px 0 0; padding: 10px; max-height: 280px; overflow: auto; background: #f6f8ff; border-radius: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+.ad-changes { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
+.ad-changes li { margin: 2px 0; }
+.ad-changes s { color: var(--muted); }
+.ad-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ad-history li { padding: 10px 12px; border-radius: 12px; background: #f6f8ff; font-size: 13px; }
+.ad-history small { display: block; color: var(--muted); }
+.ad-override { padding: 10px 12px; border-radius: 12px; background: #fff4e5; border: 1px solid #f6d7a7; font-size: 13.5px; }
+.ad-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--brand-soft); color: var(--navy); }
+.ad-tag-off { background: #fde8e8; color: #9b1c1c; }
+.ad-dialog { padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: #fbfcff; display: grid; gap: 12px; }
+@media (max-width: 720px) { .ad-sticky-bar { position: static; } .ad-in-num { width: 72px; } }

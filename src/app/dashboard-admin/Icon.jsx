@@ -23,6 +23,27 @@ const PATHS = {
     </>
   ),
   check: <path d="M20 6 9 17l-5-5" />,
+  activity: <path d="M22 12h-4l-3 9L9 3l-3 9H2" />,
+  sliders: (
+    <>
+      <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3" />
+      <path d="M1 14h6M9 8h6M17 16h6" />
+    </>
+  ),
+  key: (
+    <>
+      <circle cx="7.5" cy="15.5" r="4.5" />
+      <path d="m10.7 12.3 9.3-9.3M17 6l3 3M14 9l2 2" />
+    </>
+  ),
+  userCog: (
+    <>
+      <circle cx="9" cy="7" r="4" />
+      <path d="M3 21v-2a4 4 0 0 1 4-4h4" />
+      <circle cx="18" cy="17" r="3" />
+      <path d="M18 12.5V14M18 20v1.5M22.5 17H21M15 17h-1.5" />
+    </>
+  ),
   checkCircle: (
     <>
       <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
