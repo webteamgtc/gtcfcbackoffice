@@ -142,24 +142,47 @@ export async function createVerification({ reference, email, country, language =
 /** The current state of a request: { reference, event, verification_result, verification_data, declined_reason, declined_codes, proofs, … } */
 export const getStatus = (reference) => post('/status', { reference });
 
-/**
- * One proof (document image, selfie, …) from the status answer → { buffer, contentType }. The links are fetched with our
- * credentials and the access token that comes with them.
- */
-export async function downloadProof(url, accessToken) {
-  const u = new URL(url);
-  if (accessToken && !u.searchParams.has('access_token')) u.searchParams.set('access_token', accessToken);
-  // The link with its access token first (signed storage links refuse a second credential), then with our Basic auth.
-  const tries = accessToken ? [{ Accept: '*/*' }, { Accept: '*/*', Authorization: auth() }] : [{ Accept: '*/*', Authorization: auth() }];
+/** A fresh access token (POST /get/access/token with our Basic auth), used to read proofs. */
+async function accessToken() {
   let res;
-  for (const headers of tries) {
+  try {
+    res = await fetch(`${BASE}/get/access/token`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', Authorization: auth() },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(30_000)
+    });
+  } catch (err) {
+    throw new ShuftiError(`Shufti access token: ${err.message}`);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) throw new ShuftiError(`Shufti access token → HTTP ${res.status}`, { status: res.status });
+  return data.access_token;
+}
+
+/**
+ * One proof (document image, selfie, …) from the status answer → { buffer, contentType }. Shufti's proof links
+ * (https://ns.shuftipro.com/api/pea/…, valid 15 minutes) are read with POST { access_token } as JSON, no other credential.
+ * The token that came with the status answer is tried first; if Shufti refuses it, once more with a freshly issued one.
+ */
+export async function downloadProof(url, token) {
+  const u = new URL(url);
+  u.searchParams.delete('access_token');
+  const fetchWith = async (accessTokenValue) => {
     try {
-      res = await fetch(u, { headers, cache: 'no-store', redirect: 'follow', signal: AbortSignal.timeout(60_000) });
+      return await fetch(u, {
+        method: 'POST',
+        headers: { Accept: '*/*', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ access_token: accessTokenValue }),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(60_000)
+      });
     } catch (err) {
       throw new ShuftiError(`Shufti proof download: ${err.message}`);
     }
-    if (res.ok || (res.status !== 401 && res.status !== 403)) break;
-  }
+  };
+  let res = await fetchWith(token || (await accessToken()));
+  if (token && (res.status === 401 || res.status === 403)) res = await fetchWith(await accessToken());
   if (!res.ok) {
     const why = (await res.text().catch(() => '')).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
     console.error(`[shufti] proof download ${u.host}${u.pathname.slice(0, 40)}… → HTTP ${res.status}${why ? `: ${why}` : ''}`);
