@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from 'react';
 import { sendStatusCode, verifyStatusCode } from '@/app/actions/auth';
 import { CheckIcon, MailIcon, ShieldIcon } from '@/app/components/icons';
 
-const RESEND_SECONDS = 60;
+const RESEND_SECONDS = 120; // matches src/lib/otpStore.js
 
 /** E-mail → code by e-mail → signed in (actions/auth.js), then the server redirects to the client page "/". */
 export default function LoginForm() {

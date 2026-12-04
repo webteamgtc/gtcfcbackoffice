@@ -250,7 +250,7 @@ export default async function ApplicationPage({ params }) {
                 <Field label="Employment level">{withOther(qe.employmentLevel, qe.employmentLevelOther)}</Field>
                 <Field label="Job title">{withOther(app.occupation, app.occupationOther)}</Field>
                 <Field label="Employer">{text(app.employer)}</Field>
-                <Field label="Previous employment">{text(app.previousEmployment)}</Field>
+                {app.previousEmployment && <Field label="Previous employment">{text(app.previousEmployment)}</Field>}
                 <Field label="Years of experience">{text(app.experienceYears)}</Field>
               </Section>
               <Section title="Financial and investment profile" hint="Questionnaire, part 2 of 4 · amounts in USD" empty={app.employment === 'Student' ? 'Not asked: the client is a student.' : ''}>
@@ -282,7 +282,7 @@ export default async function ApplicationPage({ params }) {
             {q && <Field label="Employment level">{withOther(qe.employmentLevel, qe.employmentLevelOther)}</Field>}
             <Field label={q ? 'Job title' : 'Occupation'}>{withOther(app.occupation, app.occupationOther)}</Field>
             <Field label="Employer">{text(app.employer)}</Field>
-            <Field label="Previous employment">{text(app.previousEmployment)}</Field>
+            {app.previousEmployment && <Field label="Previous employment">{text(app.previousEmployment)}</Field>}
             <Field label="Years of experience">{text(app.experienceYears)}</Field>
             <Field label="Annual income (USD)">{text(app.income)}</Field>
             {q && <Field label="Liquid assets (USD)">{text(qf.liquidAssetsUsd)}</Field>}

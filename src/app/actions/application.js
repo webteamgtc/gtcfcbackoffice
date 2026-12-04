@@ -4,12 +4,12 @@ import { randomBytes } from 'node:crypto';
 import { isDuplicate, query, queryOne } from '@/lib/db';
 import { encryptField } from '@/lib/fieldCrypto';
 import { createSession } from '@/lib/session';
-import { phoneKey, verifyOtp } from '@/lib/otpStore';
+import { verifyOtp } from '@/lib/otpStore';
 import { BRAND } from '@/lib/brand';
 import { storeSignedAgreements } from '@/lib/signedAgreement';
 import { requestIp } from '@/lib/clientIp';
 import {
-  AGREEMENT_TEXT, DECLARATIONS, FILE_FIELDS, STEPS, appropriateness, asksFinancial, asksPreviousEmployment, asksWork, classification, declarationText, e164, emailError,
+  AGREEMENT_TEXT, DECLARATIONS, FILE_FIELDS, STEPS, appropriateness, asksFinancial, asksWork, classification, declarationText, e164, emailError,
   firstStepWithError, isCorporate, isPep, needsBackSide, readApplication, showsStep, validateAll, validateStep
 } from '@/lib/application';
 import { assessRisk } from '@/lib/riskAssessment';
@@ -36,7 +36,6 @@ function questionnaireJson(v) {
       jobTitle: pick('occupation', work),
       jobTitleOther: pick('occupationOther', work && v.occupation === 'Other'),
       employer: pick('employer', work),
-      previousEmployment: pick('previousEmployment', asksPreviousEmployment(v)),
       yearsOfWorkingExperience: pick('experienceYears', work)
     },
     financialAndInvestmentProfile: {
@@ -105,22 +104,18 @@ const REF_CHARS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const newReference = () => `GTC-${Array.from(randomBytes(8), (b) => REF_CHARS[b % REF_CHARS.length]).join('')}`;
 
 /**
- * Checks the codes of the contact step against their signed tokens (src/lib/otpStore.js, no database): the WhatsApp code,
- * and the e-mail code when `existing` (the e-mail already has an application). `consume` uses them up (only on submit).
- * → field errors
+ * Checks the e-mail code of the contact step against its signed token (src/lib/otpStore.js, no database). Every client
+ * verifies their e-mail; an e-mail that already has an application continues with it. `consume` uses the code up (only
+ * on submit). The WhatsApp code is switched off: the mobile number is collected without one. → field errors
  */
-async function checkCodes(v, consume, existing) {
+async function checkCodes(v, consume) {
   const errors = {};
-  if (existing) {
-    if (!v.emailToken) errors.emailCode = CONFIRM_EMAIL;
-    else if (!/^\d{6}$/.test(v.emailCode)) errors.emailCode = v.emailCode ? 'The code has 6 digits.' : 'Enter the 6-digit code we emailed you.';
-    else {
-      const mail = await verifyOtp(v.email, v.emailCode, v.emailToken, { consume });
-      if (!mail.success) errors.emailCode = CODE_ERRORS.email[mail.reason];
-    }
+  if (!v.emailToken) errors.emailCode = CONFIRM_EMAIL;
+  else if (!/^\d{6}$/.test(v.emailCode)) errors.emailCode = v.emailCode ? 'The code has 6 digits.' : 'Enter the 6-digit code we emailed you.';
+  else {
+    const mail = await verifyOtp(v.email, v.emailCode, v.emailToken, { consume });
+    if (!mail.success) errors.emailCode = CODE_ERRORS.email[mail.reason];
   }
-  const phone = await verifyOtp(phoneKey(e164(v.phoneCountry, v.phone)), v.phoneCode, v.phoneToken, { consume });
-  if (!phone.success) errors.phoneCode = CODE_ERRORS.phone[phone.reason];
   return errors;
 }
 
@@ -142,7 +137,7 @@ export async function checkContact(input) {
   if (Object.keys(errors).length) return { errors };
   try {
     const existing = Boolean(await existingApplication(v.email));
-    const codeErrors = await checkCodes(v, false, existing);
+    const codeErrors = await checkCodes(v, false);
     return Object.keys(codeErrors).length ? { errors: codeErrors, existing } : { ok: true, existing };
   } catch (err) {
     console.error('[application] contact check:', err);
@@ -192,7 +187,7 @@ export async function submitApplication(input) {
     // the contact step: WhatsApp code correct, and the e-mail code when the e-mail already has an application; used up here
     const contactStep = STEP_INDEX.contact;
     const existing = await existingApplication(v.email);
-    const codeErrors = await checkCodes(v, true, Boolean(existing));
+    const codeErrors = await checkCodes(v, true);
     if (Object.keys(codeErrors).length) return { step: contactStep, errors: codeErrors, existing: Boolean(existing) };
 
     // every uploaded file must still be there, belong to this draft and not to another client
@@ -231,11 +226,11 @@ export async function submitApplication(input) {
       partnerCode: v.partnerCode || null,
       // contact details (the mobile is verified by WhatsApp; the e-mail only when it already had an application)
       email: v.email,
-      emailVerifiedAt: existing ? now : null,
+      emailVerifiedAt: now, // every client verifies the e-mail with a code
       passwordHash: null, // no password in the form yet
       phone: v.phone,
       phoneCountry: v.phoneCountry,
-      phoneVerifiedAt: now,
+      phoneVerifiedAt: null, // the mobile is not verified (WhatsApp code switched off)
       registerIp: await requestIp(), // the client's IP when they applied (MAX's register_ip)
       // residential address
       flatNumber: v.flatNumber,
@@ -261,7 +256,7 @@ export async function submitApplication(input) {
       occupation: questionnaire && work ? v.occupation : null, // job title
       occupationOther: questionnaire && work && v.occupation === 'Other' ? v.occupationOther : null,
       employer: questionnaire && work ? v.employer || null : null,
-      previousEmployment: questionnaire && asksPreviousEmployment(v) ? v.previousEmployment || null : null,
+      previousEmployment: null, // no longer asked (older applications keep theirs)
       experienceYears: questionnaire && work ? v.experienceYears : null,
       income: questionnaire && asksFinancial(v) ? v.income : null,
       sourceOfFunds: questionnaire && asksFinancial(v) ? (v.sourceOfFunds === 'Other' ? `Other: ${v.sourceOfFundsOther}` : v.sourceOfFunds) : null,

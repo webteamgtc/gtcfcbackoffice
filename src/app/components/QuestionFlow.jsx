@@ -3,21 +3,23 @@
 /**
  * One part of the questionnaire (application step "Questionnaire"), asked one question at a time.
  * Presentation only: the fields, options, branching and checks are the form's own (src/lib/application.js: OPTIONS,
- * asksWork, asksPreviousEmployment, validateStep); this component just shows them as a guided flow:
- *   · big answer cards that move on by themselves once picked (number keys pick, Enter continues);
+ * asksWork, validateStep); this component just shows them as a guided flow:
+ *   · Equiti-style: a short intro with an illustration, then one question per screen, a back arrow and dots on top;
+ *   · answers are tap rows (›) that move on by themselves once picked; Enter continues;
  *   · a searchable list for the long lists (industry, job title), a country picker, a free-text box for "Other";
  *   · questions that don't apply are skipped, exactly as the form's rules say;
  *   · an answer the form refuses (a US person) says so at once and stops the client there;
  *   · Back on the first question goes to the previous screen; Continue on the last one runs the form's own "Next".
  * The parent keeps the values (`values`, `onChange(key, value)`); nothing else changes in the application.
- * Styles: .qn-* in src/app/apply/apply.css.
+ * Styles: .qn-* and .eq-* in src/app/apply/apply.css.
  */
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import CountrySelect from './CountrySelect';
 import { SELECTABLE_COUNTRIES } from '@/lib/countries';
-import { OPTIONS, asksFinancial, asksPreviousEmployment, asksWork, validateStep } from '@/lib/application';
-import { AlertIcon, ArrowRightIcon, CheckIcon, XIcon } from './icons';
+import { OPTIONS, asksFinancial, asksWork, validateStep } from '@/lib/application';
+import { AlertIcon, ArrowRightIcon, CheckIcon, ChevronRightIcon } from './icons';
+import { ExperienceArt, MoneyArt, TaxArt, WorkArt } from './Illustrations';
 import { countryByCode } from '@/lib/countries';
 
 const retired = (v) => v.employment === 'Retired';
@@ -40,10 +42,9 @@ export const FLOW = {
       title: (v) => (retired(v) ? 'What was your job title?' : 'Which best describes your job title?'), options: OPTIONS.occupation
     },
     {
-      id: 'employer', type: 'text', when: asksWork, optional: true, placeholder: 'Employer or business name',
+      id: 'employer', type: 'text', when: asksWork, placeholder: 'Employer or business name',
       title: (v) => (v.employment === 'Self-Employed' ? 'What is the name of your business?' : retired(v) ? 'Who was your last employer?' : 'Who is your employer?')
     },
-    { id: 'previousEmployment', type: 'text', when: asksPreviousEmployment, optional: true, placeholder: 'Previous employer or role', title: 'What was your previous employment?', help: 'Your previous employer and role, if any.' },
     { id: 'experienceYears', type: 'choice', cols: 3, when: asksWork, title: 'How many years of working experience do you have?', options: OPTIONS.experienceYears }
   ],
   financial: [
@@ -84,6 +85,14 @@ if (process.env.NODE_ENV !== 'production') {
     for (const q of questions) if (q.options?.includes('Other') && !q.other) console.error(`[questionnaire] "${q.id}" (${part}) has an "Other" option but no text field`);
 }
 
+/** The short screen that opens each part (shown when the client arrives going forward). */
+const INTROS = {
+  work: { Art: WorkArt, title: 'Employment Details', text: 'Tell us about your education and your work. It takes about a minute.' },
+  financial: { Art: MoneyArt, title: 'Financial Information', text: 'A few questions about your income, assets and where your funds come from (in US dollars).' },
+  experience: { Art: ExperienceArt, title: 'Financial Experience', text: 'Your knowledge and experience of investing, so we can offer you the right service.' },
+  tax: { Art: TaxArt, title: 'Tax Information', text: 'Your tax residence, and whether you hold a prominent public function.' }
+};
+
 const ADVANCE_MS = 340; // a picked card shows its tick before the next question slides in
 const SPRING = { type: 'spring', stiffness: 420, damping: 34 };
 const SLIDE = {
@@ -93,29 +102,6 @@ const SLIDE = {
 };
 const titleOf = (q, v) => (typeof q.title === 'function' ? q.title(v) : q.title);
 const shownIn = (part, v) => FLOW[part].filter((q) => !q.when || q.when(v));
-
-function OptionCard({ label, index, selected, onPick, yesNo }) {
-  return (
-    <button type="button" role="radio" aria-checked={selected} className={`qn-option${selected ? ' is-on' : ''}${yesNo ? ' is-big' : ''}`} onClick={onPick}>
-      {selected && <motion.span layoutId="qn-glow" className="qn-option-glow" transition={SPRING} aria-hidden="true" />}
-      {yesNo ? (
-        <span className="qn-option-icon">{label === 'Yes' ? <CheckIcon /> : <XIcon />}</span>
-      ) : (
-        index < 9 && (
-          <kbd className="qn-key" aria-hidden="true">
-            {index + 1}
-          </kbd>
-        )
-      )}
-      <span className="qn-option-text">
-        <strong>{label}</strong>
-      </span>
-      <span className="qn-tick" aria-hidden="true">
-        <CheckIcon />
-      </span>
-    </button>
-  );
-}
 
 /**
  * `part`: work | financial | experience | tax · `values`, `onChange(key, value)`: the form's values
@@ -129,6 +115,7 @@ export default function QuestionFlow({ part, values, onChange, serverErrors = {}
 
   // first question: the one the server complained about, else the last one when coming back, else the first
   const [at, setAt] = useState(() => list.find((q) => serverErrors[q.id] || (q.other && serverErrors[q.other]))?.id ?? (fromEnd ? list.at(-1).id : list[0].id));
+  const [intro, setIntro] = useState(() => !fromEnd && !Object.keys(serverErrors).length);
   const [dir, setDir] = useState(1);
   const [showError, setShowError] = useState(false);
   const [shake, setShake] = useState(0);
@@ -187,7 +174,17 @@ export default function QuestionFlow({ part, values, onChange, serverErrors = {}
     if (next) goTo(next, 1);
     else finish();
   };
-  const back = () => (index === 0 ? onBack() : goTo(list[index - 1].id, -1));
+  const back = () => {
+    if (intro || index > 0) return intro ? onBack() : goTo(list[index - 1].id, -1);
+    clearTimeout(timer.current);
+    setDir(-1);
+    setIntro(true);
+  };
+  const start = () => {
+    moved.current = true;
+    setDir(1);
+    setIntro(false);
+  };
 
   // a quick second tap can land on the card that is sliding out: only the question on screen takes answers
   const atRef = useRef(at);
@@ -203,7 +200,7 @@ export default function QuestionFlow({ part, values, onChange, serverErrors = {}
     timer.current = setTimeout(() => (next ? goTo(next, 1) : finish()), ADVANCE_MS);
   };
 
-  // keys on the whole page (they still work while a question slides in): 1–9 pick, Enter continues
+  // Enter continues (on the whole page, so it still works while a question slides in)
   const keyRef = useRef(null);
   useEffect(() => {
     const listener = (e) => keyRef.current?.(e);
@@ -214,19 +211,13 @@ export default function QuestionFlow({ part, values, onChange, serverErrors = {}
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('[role=dialog], [role=listbox]')) return;
     if (e.key === 'Enter' && !['BUTTON', 'A', 'TEXTAREA'].includes(e.target.tagName)) {
       e.preventDefault(); // never submits the application form around this
-      forward();
-      return;
-    }
-    if (!q.options || q.type === 'list' || e.target.tagName === 'INPUT') return;
-    const n = Number(e.key);
-    if (n >= 1 && n <= Math.min(9, q.options.length)) {
-      e.preventDefault();
-      pick(q.options[n - 1]);
+      if (intro) start();
+      else forward();
     }
   };
   const focusQuestion = () => {
     if (!moved.current) return;
-    rootRef.current?.querySelector('.qn-card input, .qn-card [role=radio][aria-checked=true], .qn-card [role=radio], .qn-card .cs-trigger')?.focus({ preventScroll: true });
+    rootRef.current?.querySelector('.qn-card input, .qn-card [role=radio][aria-checked=true], .qn-card [role=radio], .qn-card .cs-trigger, .qn-card .eq-btn')?.focus({ preventScroll: true });
   };
 
   const value = values[q.id] ?? '';
@@ -253,100 +244,117 @@ export default function QuestionFlow({ part, values, onChange, serverErrors = {}
           <CountrySelect id={`qn-${q.id}`} value={value} onChange={(code) => onChange(q.id, code)} countries={SELECTABLE_COUNTRIES} invalid={Boolean(error)} />
         </div>
       );
+    const row = (o) => (
+      <button key={o} type="button" role="radio" aria-checked={value === o} className={`eq-row${value === o ? ' is-on' : ''}`} onClick={() => pick(o)}>
+        <span>{o}</span>
+        {value === o ? <CheckIcon /> : <ChevronRightIcon />}
+      </button>
+    );
     if (q.type === 'list') {
       const t = filter.trim().toLowerCase();
       const shown = t ? q.options.filter((o) => o.toLowerCase().includes(t) || o === 'Other') : q.options;
       return (
         <div className="qn-select">
-          <input className="qn-input qn-search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Type to search…" aria-label="Search the list" />
-          <div className="qn-list" role="radiogroup" aria-label={titleOf(q, values)}>
-            {shown.map((o) => (
-              <button key={o} type="button" role="radio" aria-checked={value === o} className={`qn-list-item${value === o ? ' is-on' : ''}`} onClick={() => pick(o)}>
-                <span>{o}</span>
-                <span className="qn-tick" aria-hidden="true">
-                  <CheckIcon />
-                </span>
-              </button>
-            ))}
+          <input className="qn-input qn-search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search…" aria-label="Search the list" />
+          <div className="eq-rows is-scroll" role="radiogroup" aria-label={titleOf(q, values)}>
+            {shown.map(row)}
           </div>
         </div>
       );
     }
-    const yesNo = q.type === 'yesno';
     return (
-      <div className={`qn-options${yesNo ? ' is-yesno' : ''} cols-${yesNo ? 2 : q.cols ?? 1}`} role="radiogroup" aria-label={titleOf(q, values)}>
-        {q.options.map((o, i) => (
-          <OptionCard key={o} label={o} index={i} yesNo={yesNo} selected={value === o} onPick={() => pick(o)} />
-        ))}
+      <div className="eq-rows" role="radiogroup" aria-label={titleOf(q, values)}>
+        {q.options.map(row)}
       </div>
     );
   };
 
+  // the back arrow and one dot per question of this part
+  const nav = (
+    <div className="eq-nav">
+      <button type="button" className="eq-back" onClick={back} aria-label="Back">
+        <ArrowRightIcon />
+      </button>
+      <span className="eq-dots" role="img" aria-label={intro ? 'Introduction' : `Question ${index + 1} of ${Math.max(expected, index + 1)}`}>
+        {Array.from({ length: Math.max(expected, index + 1) }, (_, i) => (
+          <i key={i} className={!intro && i === index ? 'on' : !intro && i < index ? 'done' : ''} />
+        ))}
+      </span>
+    </div>
+  );
+  // a Continue button only where a tap can't answer: typed answers, a country, an "Other" to specify
+  const needsButton = q.type === 'text' || q.type === 'country' || (q.other && value === 'Other') || stopped;
+  const { Art, title: introTitle, text: introText } = INTROS[part];
+
   return (
     <div className="qn" ref={rootRef}>
-      <div className="qn-progress" role="progressbar" aria-valuemin={0} aria-valuemax={expected} aria-valuenow={index} aria-label="Progress in this part">
-        <motion.span animate={{ width: `${Math.max(6, (index / Math.max(expected, 1)) * 100)}%` }} transition={{ type: 'spring', stiffness: 120, damping: 22 }} />
-      </div>
       <AnimatePresence mode="wait" custom={dir} initial={false}>
-        <motion.div
-          key={q.id}
-          custom={dir}
-          variants={SLIDE}
-          initial="enter"
-          animate="center"
-          exit="exit"
-          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          className="qn-card"
-          onAnimationComplete={(def) => def === 'center' && focusQuestion()}
-        >
-          <div className="qn-meta">
-            <span>
-              Question {index + 1} of {Math.max(expected, index + 1)}
-            </span>
-            {q.optional && <span className="qn-optional">Optional</span>}
-          </div>
-          <h3 className="qn-title">{titleOf(q, values)}</h3>
-          {q.help && <p className="qn-help">{q.help}</p>}
-          <div key={`shake-${shake}`} className={shake ? 'ap-shake' : undefined}>
-            {body()}
-          </div>
-          <AnimatePresence initial={false}>
-            {q.other && value === 'Other' && (
-              <motion.div className="qn-other" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
-                <label htmlFor={`qn-${q.other}`}>{q.otherTitle}</label>
-                <input id={`qn-${q.other}`} className="qn-input" value={values[q.other] ?? ''} onChange={(e) => onChange(q.other, e.target.value)} maxLength={120} autoFocus />
-              </motion.div>
-            )}
-          </AnimatePresence>
-          {stopped && (
-            <div className="qn-stop ap-pop" role="alert">
-              <AlertIcon />
-              <div>
-                <strong>We can’t continue with this answer</strong>
-                <p>{errors[q.id] ?? 'This answer means we cannot accept your application.'} If you answered by mistake, choose “No”.</p>
-              </div>
+        {intro ? (
+          <motion.div key="intro" custom={dir} variants={SLIDE} initial="enter" animate="center" exit="exit" transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }} className="qn-card eq-intro" onAnimationComplete={(def) => def === 'center' && focusQuestion()}>
+            {nav}
+            <div className="eq-art">
+              <Art />
             </div>
-          )}
-          {error && !stopped && (
-            <p className="field-error" role="alert">
-              <AlertIcon /> {error}
-            </p>
-          )}
-          <div className="qn-actions">
-            <button type="button" className="btn btn-ghost" onClick={back}>
-              <span className="back-arrow">
-                <ArrowRightIcon />
-              </span>
-              Back
-            </button>
-            <button type="button" className="btn btn-grow" onClick={() => forward()} disabled={Boolean(stopped)}>
-              {nextAfter(q.id, values) ? (q.optional && !value ? 'Skip' : 'Continue') : 'Next part'} <ArrowRightIcon />
-            </button>
-          </div>
-          <p className="qn-hint" aria-hidden="true">
-            {q.type === 'choice' || q.type === 'yesno' ? 'Tip: press a number key to answer, Enter to continue.' : 'Press Enter to continue.'}
-          </p>
-        </motion.div>
+            <h2>{introTitle}</h2>
+            <p>{introText}</p>
+            <div className="eq-actions">
+              <button type="button" className="eq-btn" onClick={start}>
+                Continue <ArrowRightIcon />
+              </button>
+            </div>
+          </motion.div>
+        ) : (
+          <motion.div
+            key={q.id}
+            custom={dir}
+            variants={SLIDE}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="qn-card"
+            onAnimationComplete={(def) => def === 'center' && focusQuestion()}
+          >
+            {nav}
+            <div className="eq-head">
+              <h2>{titleOf(q, values)}</h2>
+              {q.help && <p>{q.help}</p>}
+              {q.optional && <span className="qn-optional">Optional</span>}
+            </div>
+            <div key={`shake-${shake}`} className={shake ? 'ap-shake' : undefined}>
+              {body()}
+            </div>
+            <AnimatePresence initial={false}>
+              {q.other && value === 'Other' && (
+                <motion.div className="qn-other" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
+                  <label htmlFor={`qn-${q.other}`}>{q.otherTitle}</label>
+                  <input id={`qn-${q.other}`} className="qn-input" value={values[q.other] ?? ''} onChange={(e) => onChange(q.other, e.target.value)} maxLength={120} autoFocus />
+                </motion.div>
+              )}
+            </AnimatePresence>
+            {stopped && (
+              <div className="qn-stop ap-pop" role="alert">
+                <AlertIcon />
+                <div>
+                  <strong>We can’t continue with this answer</strong>
+                  <p>{errors[q.id] ?? 'This answer means we cannot accept your application.'} If you answered by mistake, choose “No”.</p>
+                </div>
+              </div>
+            )}
+            {error && !stopped && (
+              <p className="field-error" role="alert">
+                <AlertIcon /> {error}
+              </p>
+            )}
+            {needsButton && (
+              <div className="eq-actions">
+                <button type="button" className="eq-btn" onClick={() => forward()} disabled={Boolean(stopped) || (!q.optional && Boolean(errorOf(q)))}>
+                  {q.optional && !value ? 'Skip' : nextAfter(q.id, values) ? 'Continue' : 'Next'} <ArrowRightIcon />
+                </button>
+              </div>
+            )}
+          </motion.div>
+        )}
       </AnimatePresence>
     </div>
   );
