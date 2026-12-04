@@ -58,6 +58,12 @@ export default async function AdminDashboard({ searchParams }) {
 
   return (
     <AdminShell admin={admin} active="overview" status={filter.status} counts={{ pending: b.pending, resubmit: b.resubmit, rejected: b.rejected, approved: b.approved }}>
+      {sp.denied && (
+        <div className="ad-note ad-note-bad" role="alert">
+          <strong>Your role does not allow opening that page.</strong>
+          <p>Ask a super admin if you need access.</p>
+        </div>
+      )}
       {/* welcome */}
       <section className="ad-hero">
         <div>

@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function AdminLoginPage() {
   if (await getAdmin()) redirect(ADMIN_HOME);
-  const configured = adminConfigured();
+  const configured = await adminConfigured();
 
   return (
     <main className="ad-login">

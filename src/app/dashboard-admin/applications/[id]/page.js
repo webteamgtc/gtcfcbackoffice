@@ -1,8 +1,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireAdmin } from '@/lib/admin';
+import { can, requireAdminUser } from '@/lib/admin';
+import { activityFor } from '@/lib/activity';
 import { ADMIN_HOME } from '@/lib/adminRoutes';
 import { getApplication, VERIFICATION } from '@/lib/adminData';
+import { OPTIONS } from '@/lib/application';
+import { riskInputs } from '@/lib/riskAssessment';
 import { refreshVerification } from '@/lib/verification';
 import { demoMode } from '@/lib/demo';
 import AdminShell, { StatusPill } from '../../AdminShell';
@@ -11,6 +14,7 @@ import Icon from '../../Icon';
 import { ago, avatarTone, countryLabel, dateOnly, dateTime, docTypeLabel, fileSize, fullName, initials, phoneLabel } from '../../format';
 import MaxAccount from './MaxAccount';
 import RevealField from './RevealField';
+import RiskEditor from './RiskEditor';
 import RiskReview from './RiskReview';
 
 export const dynamic = 'force-dynamic';
@@ -52,7 +56,10 @@ function Section({ title, hint, empty, children }) {
 const FILE_LABELS = { idFront: 'ID document, front', idBack: 'ID document, back', poaFile: 'Proof of address', licenseFile: 'Business licence' };
 
 export default async function ApplicationPage({ params }) {
-  const admin = await requireAdmin();
+  const user = await requireAdminUser('view');
+  const admin = user.email;
+  const canEditRisk = can(user, 'risk_edit');
+  const canSeeActivity = can(user, 'activity');
   const { id } = await params;
 
   let record;
@@ -77,6 +84,7 @@ export default async function ApplicationPage({ params }) {
   if (!record) notFound();
 
   const { app, verification, files, documents, max } = record;
+  const activity = canSeeActivity ? await activityFor('application', app.id, 12) : [];
   // the MAX account is opened by an administrator with the button in the MAX account card (MaxAccount.jsx)
   const approved = demoMode() || verification?.status === 'approved';
   const status = VERIFICATION[verification?.status ?? 'not_started'] ?? VERIFICATION.not_started;
@@ -427,9 +435,11 @@ export default async function ApplicationPage({ params }) {
                       <Icon name="check" size={14} /> Approved by {text(app.riskReviewedBy)} on {dateTime(app.riskReviewedAt)}
                     </p>
                   ) : (
-                    <dl className="ad-grid ad-grid-one">
-                      <RiskReview applicationId={String(app.id)} />
-                    </dl>
+                    can(user, 'review') && (
+                      <dl className="ad-grid ad-grid-one">
+                        <RiskReview applicationId={String(app.id)} />
+                      </dl>
+                    )
                   )
                 ) : null}
                 <table className="ad-table ad-table-tight ad-risk-table">
@@ -467,9 +477,96 @@ export default async function ApplicationPage({ params }) {
                     <span>{risk.appropriateness?.met?.length ?? 0} of 3 criteria met{app.appropriate === 0 || app.appropriate === false ? ' · client chose to continue' : ''}</span>
                   </div>
                 </div>
+                {risk.override && (
+                  <div className="ad-override">
+                    <strong>Rating set by hand: {risk.override.rating}</strong>
+                    {' · '}review {risk.override.reviewNeeded ? 'needed' : 'not needed'}
+                    <small style={{ display: 'block' }}>
+                      By {risk.override.byName || risk.override.by} on {dateTime(risk.override.at)} · calculated: {risk.rating} ({Number(risk.score).toFixed(2)})
+                    </small>
+                    <small style={{ display: 'block' }}>Reason: {risk.override.reason}</small>
+                  </div>
+                )}
+                <p className="ad-muted" style={{ fontSize: 12.5 }}>
+                  Rated with {risk.matrixVersion?.label ?? 'the default matrix'}
+                  {risk.recalculatedAt ? ` · last changed ${dateTime(risk.recalculatedAt)}` : ''}
+                  {q?.correctedBy ? ` · answers corrected by ${q.correctedBy}` : ''}
+                </p>
+                {canEditRisk && (
+                  <RiskEditor
+                    applicationId={String(app.id)}
+                    answers={riskInputs(app)}
+                    override={risk.override ?? null}
+                    maxOpen={max?.status === 'done'}
+                    options={{
+                      pepStatus: OPTIONS.pepStatus,
+                      employment: OPTIONS.employment,
+                      industry: OPTIONS.industry,
+                      employmentLevel: OPTIONS.employmentLevel,
+                      occupation: OPTIONS.occupation,
+                      sourceOfFunds: OPTIONS.sourceOfFunds
+                    }}
+                  />
+                )}
+                {risk.history?.length > 0 && (
+                  <details className="ad-log-details">
+                    <summary>Risk change history ({risk.history.length})</summary>
+                    <ul className="ad-history" style={{ marginTop: 8 }}>
+                      {[...risk.history].reverse().map((h, i) => (
+                        <li key={i}>
+                          <strong>
+                            {h.from?.rating ?? '—'} → {h.to?.rating}
+                          </strong>{' '}
+                          ({h.to?.score}) · {{ answers: 'answers corrected', override: 'set by hand', clear: 'manual rating removed', recalculate: 'recalculated' }[h.mode] ?? h.mode}
+                          <small>
+                            {h.byName || h.by} · {dateTime(h.at)} · {h.matrix?.label}
+                          </small>
+                          <small>Reason: {h.reason}</small>
+                          {h.changes?.length > 0 && (
+                            <ul className="ad-changes">
+                              {h.changes.map((c, j) => (
+                                <li key={j}>
+                                  {c.field}: <s>{text(c.from)}</s> → <strong>{text(c.to)}</strong>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
               </>
             )}
           </section>
+
+          {canSeeActivity && (
+            <section className="ad-card ad-section">
+              <header>
+                <h2>Activity</h2>
+                <p className="ad-muted">What admins did on this application.</p>
+              </header>
+              {activity.length === 0 ? (
+                <p className="ad-muted">Nothing recorded yet.</p>
+              ) : (
+                <ul className="ad-history">
+                  {activity.map((a) => (
+                    <li key={a.id}>
+                      {a.summary}
+                      <small>
+                        {a.adminName || a.adminEmail} · {dateTime(a.createdAt)}
+                      </small>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p style={{ marginTop: 10 }}>
+                <Link className="ad-link" href={`${ADMIN_HOME}/activity?target=application:${app.id}`}>
+                  Full activity log for this application
+                </Link>
+              </p>
+            </section>
+          )}
 
           <section className="ad-card ad-section">
             <header>

@@ -13,6 +13,7 @@ import {
   firstStepWithError, isCorporate, isPep, needsBackSide, readApplication, showsStep, validateAll, validateStep
 } from '@/lib/application';
 import { assessRisk } from '@/lib/riskAssessment';
+import { getActiveMatrix } from '@/lib/riskMatrixStore';
 
 /**
  * The questionnaire as the client answered it, kept as JSON with the application (client_applications.questionnaire):
@@ -209,7 +210,8 @@ export async function submitApplication(input) {
     const work = asksWork(v);
     const agreedAt = now.toISOString();
     // the risk rating, client classification and appropriateness are worked out here, never taken from the browser
-    const risk = questionnaire ? assessRisk(v) : null;
+    const activeMatrix = questionnaire ? await getActiveMatrix() : null;
+    const risk = questionnaire ? assessRisk(v, activeMatrix.matrix, { id: activeMatrix.id, label: activeMatrix.label }) : null;
     if (risk?.reject) return { step: STEP_INDEX.personal, errors: { country: "Sorry, we can't accept this application." } };
     const classified = questionnaire ? classification(v) : null;
     const appropriate = questionnaire ? appropriateness(v) : null;

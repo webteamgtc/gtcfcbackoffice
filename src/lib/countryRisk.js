@@ -5,7 +5,7 @@
 // "removed from grey list" but still High in the proposed column, so High here until compliance changes it.
 export const COUNTRY_RISK_VERSION = 'Country Risk Matrix, FATF June 2026, review Nov 2026 (draft for compliance approval)';
 
-const LISTS = {
+export const COUNTRY_LISTS = {
   // 89 countries
   Low: [
     'AD', 'AS', 'AT', 'AU', 'AX', 'BE', 'BL', 'BM', 'BN', 'BQ', 'BT', 'BW', 'CA', 'CC', 'CH', 'CK', 'CL', 'CX',
@@ -37,9 +37,9 @@ const LISTS = {
 };
 
 /** Applications from these countries (residence or nationality) are refused (src/lib/countries.js). */
-export const RESTRICTED_COUNTRIES = LISTS.Restricted;
+export const RESTRICTED_COUNTRIES = COUNTRY_LISTS.Restricted;
 
-const RATING = new Map(Object.entries(LISTS).flatMap(([rating, codes]) => codes.map((c) => [c, rating])));
+const RATING = new Map(Object.entries(COUNTRY_LISTS).flatMap(([rating, codes]) => codes.map((c) => [c, rating])));
 
 /** 'Low' | 'Medium' | 'High' | 'Restricted' for an ISO alpha-2 code; an unknown country counts as High. */
 export const countryRisk = (code) => RATING.get(String(code ?? '').toUpperCase()) ?? 'High';

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { getAdmin } from '@/lib/admin';
+import { can, getAdminUser } from '@/lib/admin';
+import { logActivity } from '@/lib/activity';
 import { exportApplications, VERIFICATION } from '@/lib/adminData';
 import { countryByCode } from '@/lib/countries';
 
@@ -17,8 +18,9 @@ const cell = (v) => {
 };
 
 export async function GET(req) {
-  const admin = await getAdmin();
+  const admin = await getAdminUser();
   if (!admin) return new NextResponse('Unauthorized', { status: 401 });
+  if (!can(admin, 'export')) return new NextResponse('Your role does not allow exporting', { status: 403 });
   const sp = new URL(req.url).searchParams;
   try {
     const rows = await exportApplications({ q: sp.get('q') ?? '', status: sp.get('status') ?? '', country: sp.get('country') ?? '' });
@@ -49,7 +51,11 @@ export async function GET(req) {
           .join(',')
       );
     }
-    console.info(`[admin-audit] ${admin} exported ${rows.length} applications`);
+    await logActivity(admin, {
+      action: 'export',
+      summary: `Exported ${rows.length} applications as CSV`,
+      details: { filter: { q: sp.get('q') ?? '', status: sp.get('status') ?? '', country: sp.get('country') ?? '' }, rows: rows.length }
+    });
     return new NextResponse(`\uFEFF${lines.join('\r\n')}\r\n`, {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
