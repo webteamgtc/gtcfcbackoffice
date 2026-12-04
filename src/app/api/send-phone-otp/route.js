@@ -8,7 +8,7 @@ export const runtime = 'nodejs';
  * signed token (src/lib/otpStore.js, no database) that the form sends back with the code the client typed; the code
  * itself is never returned to the browser or logged.
  * `phone`: international number, "+971501234567" (spaces and dashes are ignored).
- * → { success: true, token } or { success: false, message, reason? } (reason 'wait' + retryIn seconds when asked again within a minute)
+ * → { success: true, token } or { success: false, message, reason? } (reason 'wait' + retryIn seconds when asked again within 2 minutes; `token` is then the one of the code already sent)
  * Configure in .env: INFOBIP_BASE_URL, INFOBIP_API_KEY, INFOBIP_WHATSAPP_SENDER (your WhatsApp Business number),
  * WHATSAPP_TEMPLATE_NAME (an approved authentication template: body "{{1}} is your verification code." + a URL /
  * copy-code button). Without INFOBIP_API_KEY in development the code is printed to the server console instead.
@@ -27,7 +27,7 @@ export async function POST(req) {
 
     const created = await issueOtp(phoneKey(phone));
     if (created.error === 'wait') {
-      return NextResponse.json({ success: false, reason: 'wait', retryIn: created.retryIn, message: 'Please wait before requesting a new code' }, { status: 429 });
+      return NextResponse.json({ success: false, reason: 'wait', retryIn: created.retryIn, token: created.token, message: 'Please wait before requesting a new code' }, { status: 429 });
     }
 
     if (!process.env.INFOBIP_API_KEY) {
@@ -42,7 +42,7 @@ export async function POST(req) {
     return NextResponse.json({ success: true, message: 'OTP sent via WhatsApp.', token: created.token, providerStatus: message?.status?.name });
   } catch (error) {
     console.error('[send-phone-otp]', error?.message || error);
-    // let the client ask again straight away instead of waiting out the one-minute limit
+    // let the client ask again straight away instead of waiting out the 2-minute limit
     if (phone) releaseOtp(phoneKey(phone));
     return NextResponse.json({ success: false, message: 'We could not send the code on WhatsApp. Please check the number and try again.' }, { status: 500 });
   }

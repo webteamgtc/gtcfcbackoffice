@@ -24,14 +24,14 @@
  * questionnaire parts), the form card sits on the right; on phones the panel becomes a header with a progress bar.
  * Styles: src/app/apply/apply.css.
  */
-import { VERIFY_ITEMS } from '@/lib/verificationConfig';
 import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from 'react';
-import dynamic from 'next/dynamic';
 import { AnimatePresence, MotionConfig, motion, useSpring, useTransform } from 'motion/react';
 import Logo from './Logo';
+import dynamic from 'next/dynamic';
+import { VERIFY_ITEMS } from '@/lib/verificationConfig';
 import { checkContact, submitApplication, uploadApplicationFile } from '@/app/actions/application';
 import {
-  AGREEMENT_TEXT, DECLARATIONS, EMPTY_APPLICATION, EMPTY_SHAREHOLDER, e164, ID_TYPES, MAX_SHAREHOLDERS, OPTIONS, STEPS, STEP_FIELDS, appropriateness, asksFinancial, asksPreviousEmployment,
+  AGREEMENT_TEXT, DECLARATIONS, EMPTY_APPLICATION, EMPTY_SHAREHOLDER, e164, ID_TYPES, MAX_SHAREHOLDERS, OPTIONS, STEPS, STEP_FIELDS, appropriateness, asksFinancial,
   asksWork, classification, declarationText, firstStepWithError, isCorporate, needsBackSide, stepsFor, validateAll, validateStep
 } from '@/lib/application';
 import { COUNTRIES, DEFAULT_COUNTRY, SELECTABLE_COUNTRIES, countryByCode } from '@/lib/countries';
@@ -40,24 +40,22 @@ import { BRAND } from '@/lib/brand';
 import ShuftiVerification from './ShuftiVerification';
 
 // the 3D globe behind the journey panel loads after the form (three.js stays out of the first load)
-const JourneyGlobe = dynamic(() => import('./JourneyGlobe'), { ssr: false });
 import DatePicker from './DatePicker';
 import CountrySelect from './CountrySelect';
 import QuestionFlow, { flowAnswers } from './QuestionFlow';
 import {
-  AlertIcon, ArrowRightIcon, BriefcaseIcon, BuildingIcon, ChartIcon, CheckIcon, ClockIcon, FileIcon, GlobeIcon, HomeIcon, IdCardIcon, LockIcon, MailIcon, PenIcon,
+  AlertIcon, ArrowRightIcon, ChevronRightIcon, BriefcaseIcon, BuildingIcon, ChartIcon, CheckIcon, ClockIcon, FileIcon, GlobeIcon, HomeIcon, IdCardIcon, LockIcon, MailIcon, PenIcon,
   PhoneIcon, PlusIcon, ShieldIcon, SparkIcon, UploadIcon, UserIcon, UsersIcon, WalletIcon, XIcon
 } from './icons';
 
 const ACCEPT = '.pdf,.jpg,.jpeg,.png';
 const MAX_BYTES = 4 * 1024 * 1024; // per file, after shrinking (server: actions/application.js)
-const RESEND_SECONDS = 60; // matches the one-minute limit of src/lib/otpStore.js
+const RESEND_SECONDS = 120; // matches the 2-minute limit of src/lib/otpStore.js
 // residence / nationality lists: with the flag, without the countries we don't accept (src/lib/countries.js)
 const COUNTRY_OPTIONS = SELECTABLE_COUNTRIES.map((c) => ({ value: c.code, label: `${c.flag}  ${c.name}` }));
 const asOptions = (list) => list.map((o) => ({ value: o, label: o }));
 const today = () => new Date().toISOString().slice(0, 10);
 
-const STEP_ICONS = [UserIcon, MailIcon, HomeIcon, IdCardIcon, HomeIcon, BriefcaseIcon, ShieldIcon, PenIcon, BuildingIcon, FileIcon, PenIcon];
 const stepOf = (key) => STEPS.findIndex((s) => s.key === key);
 
 /**
@@ -65,31 +63,63 @@ const stepOf = (key) => STEPS.findIndex((s) => s.key === key);
  * (as in "Individual Client Onboarding - CAT5 - Final"); each part checks only its own fields, the server still
  * validates the whole step.
  */
+const JourneyGlobe = dynamic(() => import('./JourneyGlobe'), { ssr: false });
+const STEP_ICONS = [UserIcon, MailIcon, HomeIcon, IdCardIcon, HomeIcon, BriefcaseIcon, ShieldIcon, PenIcon, BuildingIcon, FileIcon, PenIcon];
+
 const SCREENS = [
-  { id: 'personal', step: stepOf('personal'), Icon: UserIcon, minutes: 1, title: 'Personal information', text: 'Use your name exactly as it appears on your identity document.', cheer: 'Let’s get started' },
+  // one question per screen (Equiti style). `fields`: what the screen checks before Continue; `rows`: answered by tapping
+  // a row (no button); `button`: the button's words
   {
-    id: 'contact', step: stepOf('contact'), Icon: MailIcon, minutes: 2, title: 'Contact details',
-    text: 'Enter your email and verify your mobile number with the code we send on WhatsApp.', cheer: 'Nice start'
+    id: 'personal-type', eq: true, step: stepOf('personal'), fields: ['accountType'], rows: true, Icon: UserIcon, minutes: 1, cheer: 'Let’s get started',
+    title: 'Who is this account for?', text: 'Choose the type of account you would like to open.'
   },
-  { id: 'residence', step: stepOf('residence'), Icon: HomeIcon, minutes: 1, title: 'Residential address', text: 'Where you live now.', cheer: 'Good progress' },
+  {
+    id: 'personal-country', eq: true, step: stepOf('personal'), fields: ['country'], Icon: GlobeIcon, minutes: 1, cheer: 'Let’s get started', button: 'Confirm',
+    title: 'What country do you live in?', text: 'The terms and services that apply to you depend on your country of residence.'
+  },
+  {
+    id: 'personal-name', eq: true, step: stepOf('personal'), fields: ['firstName', 'lastName'], Icon: UserIcon, minutes: 1, cheer: 'Let’s get started', button: 'Confirm',
+    title: 'Tell us about you', text: 'Enter your names exactly as they appear on your passport or Emirates ID.'
+  },
+  {
+    id: 'personal-dob', eq: true, step: stepOf('personal'), fields: ['dateOfBirth'], Icon: UserIcon, minutes: 1, cheer: 'Good progress', button: 'Confirm',
+    title: 'When were you born?', text: 'Your date of birth should match the one on your ID or passport.'
+  },
+  {
+    id: 'personal-nationality', eq: true, step: stepOf('personal'), fields: ['nationality'], Icon: GlobeIcon, minutes: 1, cheer: 'Good progress',
+    title: 'What is your nationality?', text: 'Select the country that issued your passport. We’ll check it against the ID you upload.'
+  },
+  {
+    id: 'contact-phone', eq: true, step: stepOf('contact'), fields: ['phoneCountry', 'phone'], Icon: PhoneIcon, minutes: 1, cheer: 'Nice start',
+    title: 'What’s your mobile phone number?', text: 'We’ll use it to contact you about your application and account.'
+  },
+  {
+    id: 'contact-email', eq: true, step: stepOf('contact'), fields: ['email', 'emailCode'], Icon: MailIcon, minutes: 1, cheer: 'Nice start', button: 'Verify and continue',
+    title: 'What’s your email address?', text: 'We’ll send a 6-digit code to confirm it’s yours. Your login details will also go to this address.'
+  },
+  {
+    id: 'residence', eq: true, step: stepOf('residence'), Icon: HomeIcon, minutes: 1, cheer: 'Good progress', button: 'Confirm address',
+    title: 'Where do you live?', text: 'I confirm that I live at the residential address below, and that it is true and accurate.'
+  },
   { id: 'identity', step: stepOf('identity'), Icon: IdCardIcon, minutes: 2, title: 'Identity information', text: 'Upload clear photos of your document and enter the details exactly as they appear on it.', cheer: 'Nice start' },
-  { id: 'address', step: stepOf('address'), Icon: HomeIcon, minutes: 2, title: 'Proof of address', text: 'Upload a recent utility bill or bank statement and enter the address shown on it.', cheer: 'Almost halfway' },
+  { id: 'address', eq: true, step: stepOf('address'), Icon: HomeIcon, minutes: 2, title: 'Proof of address', text: 'Upload a recent utility bill or bank statement and enter the address shown on it.', cheer: 'Almost halfway' },
   {
-    id: 'q-work', flow: 'work', step: stepOf('questionnaire'), part: 0, Icon: BriefcaseIcon, minutes: 1, title: 'Education and employment', text: 'A few questions about your background, as required by our compliance obligations.', cheer: 'Halfway there',
-    fields: ['education', 'employment', 'industry', 'industryOther', 'employmentLevel', 'employmentLevelOther', 'occupation', 'occupationOther', 'employer', 'previousEmployment', 'experienceYears']
+    id: 'q-work', eq: true, flow: 'work', step: stepOf('questionnaire'), part: 0, Icon: BriefcaseIcon, minutes: 1, title: 'Education and employment', text: 'A few questions about your background, as required by our compliance obligations.', cheer: 'Halfway there',
+    fields: ['education', 'employment', 'industry', 'industryOther', 'employmentLevel', 'employmentLevelOther', 'occupation', 'occupationOther', 'employer', 'experienceYears']
   },
   {
-    id: 'q-financial', flow: 'financial', when: asksFinancial, step: stepOf('questionnaire'), part: 1, Icon: WalletIcon, minutes: 1, title: 'Financial and investment profile', text: 'Choose the options that describe you best (amounts in USD).', cheer: 'Keep going',
+    id: 'q-financial', eq: true, flow: 'financial', when: asksFinancial, step: stepOf('questionnaire'), part: 1, Icon: WalletIcon, minutes: 1, title: 'Financial and investment profile', text: 'Choose the options that describe you best (amounts in USD).', cheer: 'Keep going',
     fields: ['income', 'liquidAssets', 'initialDeposit', 'sourceOfWealth', 'sourceOfWealthOther', 'sourceOfFunds', 'sourceOfFundsOther']
   },
   {
-    id: 'q-experience', flow: 'experience', step: stepOf('questionnaire'), part: 2, Icon: ChartIcon, minutes: 1, title: 'Knowledge and experience', text: 'Your investment knowledge and experience.', cheer: 'Nice work',
+    id: 'q-experience', eq: true, flow: 'experience', step: stepOf('questionnaire'), part: 2, Icon: ChartIcon, minutes: 1, title: 'Knowledge and experience', text: 'Your investment knowledge and experience.', cheer: 'Nice work',
     fields: ['expertKnowledge', 'regulatedEmployment', 'investmentPurpose', 'investmentPurposeOther', 'investmentExperience', 'independentExperience']
   },
   {
-    id: 'q-tax', flow: 'tax', step: stepOf('questionnaire'), part: 3, Icon: GlobeIcon, minutes: 1, title: 'Tax and PEP declarations', text: 'Your tax residence, and whether you hold a prominent public function.', cheer: 'Nearly done',
+    id: 'q-tax', eq: true, flow: 'tax', step: stepOf('questionnaire'), part: 3, Icon: GlobeIcon, minutes: 1, title: 'Tax and PEP declarations', text: 'Your tax residence, and whether you hold a prominent public function.', cheer: 'Nearly done',
     fields: ['usCitizen', 'taxResident', 'taxCountry', 'tin', 'pepStatus']
   },
+  // declarations (Equiti style): the outcome, one question (conflict of interest), then one Agree & Continue
   { id: 'declarations', step: stepOf('declarations'), Icon: ShieldIcon, minutes: 2, title: 'Declarations', text: 'Your classification and appropriateness assessment, and the declarations to confirm.', cheer: 'Almost there' },
   { id: 'agreement', step: stepOf('agreement'), Icon: PenIcon, minutes: 1, title: 'Client agreement', text: 'Please read the documents below and confirm to sign them electronically.', cheer: 'Almost there' },
   // corporate clients only (2.6–2.8)
@@ -355,6 +385,45 @@ export default function LiveApplicationForm() {
         </p>
       )}
     </fieldset>
+  );
+
+
+
+  /**
+   * Declarations step: the outcome of the client classification and appropriateness tests (from the questionnaire
+   * answers; the server works them out again on submit), then each declaration to confirm, with a "confirm all" switch.
+   */
+  /**
+   * A tap list (Equiti style): every option is a row with a chevron; tapping one saves it and moves on. `touched` marks a
+   * real answer, so a default value (e.g. accountType) isn't shown as picked before the client chooses.
+   */
+  const rowsField = (k, options, label) => (
+    <div className="eq-rows" role="radiogroup" aria-label={label}>
+      {options.map((o) => {
+        const on = touched[k] && values[k] === o.value;
+        return (
+          <button
+            key={String(o.value)}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            className={`eq-row${on ? ' is-on' : ''}`}
+            disabled={pending}
+            onClick={() => {
+              setValue(k, o.value);
+              setTouched((t) => ({ ...t, [k]: true }));
+              setAdvance((n) => n + 1);
+            }}
+          >
+            <span>
+              <strong>{o.label}</strong>
+              {o.hint && <small>{o.hint}</small>}
+            </span>
+            <ChevronRightIcon />
+          </button>
+        );
+      })}
+    </div>
   );
 
   const declareField = (k, title, text, children) => (
@@ -870,6 +939,12 @@ export default function LiveApplicationForm() {
       clearServer(k);
       clearServer(`${ch}Code`);
       document.getElementById(`ap-${ch}Code`)?.focus();
+    } else if (res?.reason === 'wait' && res.token) {
+      // a code went out less than 2 minutes ago: open the box for it (the server returns the token of that code), instead of an error
+      setValue(`${ch}Token`, res.token);
+      setCode(ch, { sending: false, sent: true, cooldown: res.retryIn ?? RESEND_SECONDS, note: { tone: 'ok', text: `A code was just sent to ${where}. Enter it below, or ask for a new one when the timer ends.` } });
+      clearServer(`${ch}Code`);
+      document.getElementById(`ap-${ch}Code`)?.focus();
     } else if (res?.reason === 'wait') {
       setCode(ch, { sending: false, cooldown: res.retryIn ?? RESEND_SECONDS, note: { tone: 'bad', text: 'A code was just sent. Please check it, or wait before requesting a new one.' } });
     } else if (res?.reason === 'disposable') {
@@ -919,47 +994,14 @@ export default function LiveApplicationForm() {
     );
 
   const phoneDial = countryByCode(values.phoneCountry)?.dial;
-  const contactFields = () => (
+  /** Mobile number: country code and number (the WhatsApp code is switched off; the number is not verified). */
+  const phoneFields = () => (
     <div className="apply-grid">
-      <Field id="ap-email" label="Email" required error={err('email')} wide>
-        {control(
-          'email',
-          <MailIcon />,
-          <>
-            <input
-              id="ap-email"
-              type="email"
-              value={values.email}
-              onChange={(e) => changeContact('email', e.target.value, 'email')}
-              onBlur={blur('email')}
-              placeholder="you@example.com"
-              autoComplete="email"
-              aria-invalid={Boolean(err('email'))}
-            />
-            {emailExists && sendButton('email')}
-          </>
-        )}
-      </Field>
-      {emailExists && (
-        <>
-          {!codes.email.sent && (
-            <p className="note warn-note apply-wide ap-pop" role="status">
-              <AlertIcon /> This email already has an application. Send a code to it and enter the code to continue with that application.
-            </p>
-          )}
-          {codeField('email', 'Email verification code')}
-          {note('email')}
-        </>
-      )}
-
-      <Field id="ap-phone" label="Mobile number (WhatsApp)" required error={err('phone') ?? err('phoneCountry')}>
+      <Field id="ap-phone" label="Mobile number" required error={err('phone') ?? err('phoneCountry')} wide>
         <div className={`control${err('phone') || err('phoneCountry') ? ' is-bad' : ''}`} dir="ltr">
-          <span className="icon">
-            <PhoneIcon />
-          </span>
           <span className="dial-pick">
-            <span aria-hidden="true">{phoneDial ? `+${phoneDial}` : 'Code'}</span>
-            <select aria-label="Country code" value={values.phoneCountry} onChange={(e) => changeContact('phoneCountry', e.target.value, 'phone')} onBlur={blur('phoneCountry')}>
+            <span aria-hidden="true">{phoneDial ? `${countryByCode(values.phoneCountry)?.flag ?? ''} +${phoneDial}` : 'Code'}</span>
+            <select aria-label="Country code" value={values.phoneCountry} onChange={(e) => setValue('phoneCountry', e.target.value)} onBlur={blur('phoneCountry')}>
               <option value="" disabled>
                 Country code
               </option>
@@ -974,19 +1016,47 @@ export default function LiveApplicationForm() {
             id="ap-phone"
             type="tel"
             value={values.phone}
-            onChange={(e) => changeContact('phone', e.target.value.replace(/[^\d\s-]/g, '').slice(0, 20), 'phone')}
+            onChange={(e) => setValue('phone', e.target.value.replace(/[^\d\s-]/g, '').slice(0, 20))}
             onBlur={blur('phone')}
             inputMode="tel"
-            placeholder="50 123 4567"
+            placeholder="Phone number"
             autoComplete="tel-national"
             aria-invalid={Boolean(err('phone'))}
           />
-          {sendButton('phone')}
         </div>
       </Field>
-      {codeField('phone', 'WhatsApp verification code')}
-      {note('phone')}
+    </div>
+  );
 
+  /** E-mail and its 6-digit code (POST /api/otp-smtp); the server checks the code on Continue (checkContact). */
+  const emailFields = () => (
+    <div className="apply-grid">
+      <Field id="ap-email" label="Email address" required error={err('email')} wide>
+        {control(
+          'email',
+          null,
+          <>
+            <input
+              id="ap-email"
+              type="email"
+              value={values.email}
+              onChange={(e) => changeContact('email', e.target.value, 'email')}
+              onBlur={blur('email')}
+              placeholder="Email address"
+              autoComplete="email"
+              aria-invalid={Boolean(err('email'))}
+            />
+            {sendButton('email')}
+          </>
+        )}
+      </Field>
+      {emailExists && (
+        <p className="note warn-note apply-wide ap-pop" role="status">
+          <AlertIcon /> This email already has an application. Enter the code to continue with that application.
+        </p>
+      )}
+      {codes.email.sent && codeField('email', 'Verification code')}
+      {note('email')}
     </div>
   );
 
@@ -1009,8 +1079,10 @@ export default function LiveApplicationForm() {
       return;
     }
 
-    // contact details: the server checks the e-mail is free and both codes are right before the client moves on
-    if (key === 'contact') {
+    // contact details: on the last contact screen the server checks the e-mail code (and whether the e-mail already has an
+    // application) before the client moves on
+    const lastOfStep = screens.filter((x) => x.step === current.step).at(-1) === current;
+    if (key === 'contact' && lastOfStep) {
       startTransition(async () => {
         let res;
         try {
@@ -1033,7 +1105,7 @@ export default function LiveApplicationForm() {
 
     // after step 1, the proof of address country and the mobile's country code start as the country of residence;
     // the business license starts with the company name and number from the company details
-    if (screen === 0) setValues((v) => ({ ...v, poaCountry: v.poaCountry || v.country, phoneCountry: v.phoneCountry || v.country }));
+    if (fields.includes('country')) setValues((v) => ({ ...v, poaCountry: v.poaCountry || v.country, phoneCountry: v.phoneCountry || v.country }));
     if (screens[screen + 1]?.step === STEPS.findIndex((x) => x.key === 'license')) setValues((v) => ({ ...v, licenseCompanyName: v.licenseCompanyName || v.companyName, licenseRegNumber: v.licenseRegNumber || v.regNumber }));
     if (!last) return go(screen + 1);
 
@@ -1063,13 +1135,17 @@ export default function LiveApplicationForm() {
     });
   };
 
+  // a tapped row, or Agree & Continue, sets its value and then moves on: the effect runs after that value has rendered, so
+  // next() checks the new answer (calling it straight away would check the old one)
+  const [advance, setAdvance] = useState(0);
+  useEffect(() => {
+    if (advance) next();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [advance]);
+
   /* ---------------------------------------------------------------- pieces shared by the layouts */
 
-  const stepState = (g) => {
-    const p = position(g);
-    const now = position(stepIndex);
-    return done || p < now ? 'done' : p === now ? 'current' : 'todo';
-  };
+
 
   const bar = (
     <div className="ap-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} aria-label="Application progress">
@@ -1087,6 +1163,41 @@ export default function LiveApplicationForm() {
         <ClockIcon /> About {minutesLeft} min left
       </span>
     </p>
+  );
+
+  const stepState = (g) => {
+    const p = position(g);
+    const now = position(stepIndex);
+    return done || p < now ? 'done' : p === now ? 'current' : 'todo';
+  };  // the screens of the current step: the dots at the top (Equiti style)
+  const stepScreens = screens.filter((x) => x.step === current.step);
+  const dot = stepScreens.indexOf(current);
+  const nav = (
+    <div className="eq-nav">
+      {screen > 0 && (
+        <button type="button" className="eq-back" onClick={() => go(screen - 1)} disabled={pending} aria-label="Back">
+          <ArrowRightIcon />
+        </button>
+      )}
+      {stepScreens.length > 1 && (
+        <span className="eq-dots" role="img" aria-label={`Question ${dot + 1} of ${stepScreens.length}`}>
+          {stepScreens.map((x, i) => (
+            <i key={x.id} className={i === dot ? 'on' : i < dot ? 'done' : ''} />
+          ))}
+        </span>
+      )}
+    </div>
+  );
+  const eqHead = (
+    <div className="eq-head">
+      {nav}
+      {!current.custom && (
+        <>
+          <h2>{current.title}</h2>
+          {current.text && <p>{current.text}</p>}
+        </>
+      )}
+    </div>
   );
 
   const head = (
@@ -1108,34 +1219,39 @@ export default function LiveApplicationForm() {
 
   const fieldsFor = () => {
     switch (current.id) {
-      case 'personal':
+      case 'personal-type':
+        return rowsField(
+          'accountType',
+          [
+            { value: 'individual', label: 'Myself', hint: 'An individual account in my own name' },
+            { value: 'corporate', label: 'A company', hint: 'A corporate account for a business I represent' }
+          ],
+          'Account type'
+        );
+      case 'personal-country':
+        return <div className="apply-grid">{countryField('country', 'Country of residence', { wide: true, placeholder: 'Country of residence' })}</div>;
+      case 'personal-name':
         return (
-          <div className="apply-grid">
-            {choiceField(
-              'accountType',
-              'Account type',
-              [
-                { value: 'individual', label: 'Individual' },
-                { value: 'corporate', label: 'Corporate' }
-              ],
-              { cols: 2 }
-            )}
-            {textField('lastName', 'Surname', { icon: <UserIcon />, placeholder: 'Surname', autoComplete: 'family-name' })}
-            {textField('firstName', 'Given name', { icon: <UserIcon />, placeholder: 'Given name', autoComplete: 'given-name' })}
-            {dateField('dateOfBirth', 'Date of birth', { initialView: `${new Date().getFullYear() - 30}-01-01` })}
-            {countryField('country', 'Country of residence')}
-            {countryField('nationality', 'Nationality')}
+          <div className="apply-grid eq-stack">
+            {textField('firstName', 'First name', { placeholder: 'First name', autoComplete: 'given-name', wide: true })}
+            {textField('lastName', 'Last name', { placeholder: 'Last name', autoComplete: 'family-name', wide: true })}
           </div>
         );
-      case 'contact':
-        return contactFields();
+      case 'personal-dob':
+        return <div className="apply-grid">{dateField('dateOfBirth', 'Date of birth', { initialView: `${new Date().getFullYear() - 30}-01-01`, hint: 'You must be 18 or older.' })}</div>;
+      case 'personal-nationality':
+        return <div className="apply-grid">{countryField('nationality', 'Nationality', { wide: true, placeholder: 'Select an option' })}</div>;
+      case 'contact-phone':
+        return phoneFields();
+      case 'contact-email':
+        return emailFields();
       case 'residence':
         return (
-          <div className="apply-grid">
-            {textField('flatNumber', 'House / Flat number', { icon: <HomeIcon />, placeholder: 'e.g. Flat 1204', autoComplete: 'address-line2' })}
-            {textField('buildingName', 'House / Building name', { icon: <BuildingIcon />, placeholder: 'e.g. Marina Heights', autoComplete: 'address-line1' })}
-            {textField('streetAddress', 'Street address', { icon: <HomeIcon />, placeholder: 'Street and area', autoComplete: 'street-address', wide: true })}
-            {textField('city', 'City / Emirate', { icon: <GlobeIcon />, placeholder: 'e.g. Dubai', autoComplete: 'address-level2' })}
+          <div className="apply-grid eq-stack">
+            {textField('flatNumber', 'House / Flat number', { placeholder: 'Building or apartment number', autoComplete: 'address-line2', wide: true })}
+            {textField('buildingName', 'House / Building name', { placeholder: 'Building name', autoComplete: 'address-line1', wide: true })}
+            {textField('streetAddress', 'Street address', { placeholder: 'Street or area name', autoComplete: 'street-address', wide: true })}
+            {textField('city', 'City / Emirate', { placeholder: 'Town, city or Emirate', autoComplete: 'address-level2', wide: true })}
           </div>
         );
       case 'identity':
@@ -1275,6 +1391,26 @@ export default function LiveApplicationForm() {
     }
   };
 
+  // Continue stays off until this screen's answers are valid (as Equiti does); errors still show on each field
+  const screenOk = !fieldsOf(current).some((k) => clientErrors[k] || uploads[k]?.status === 'uploading');
+  const eqActions = !current.rows && !current.custom && (
+    <div className="eq-actions">
+      <motion.button type="submit" className={`eq-btn${last ? ' is-final' : ''}${pending ? ' is-busy' : ''}`} disabled={pending || !screenOk} whileTap={{ scale: 0.98 }} transition={SPRING}>
+        {pending ? (
+          last ? 'Submitting your application…' : 'Checking…'
+        ) : last ? (
+          <>
+            Sign and submit <PenIcon />
+          </>
+        ) : (
+          <>
+            {current.button ?? 'Continue'} <ArrowRightIcon />
+          </>
+        )}
+      </motion.button>
+    </div>
+  );
+
   const actions = (
     <div className="apply-actions">
       {screen > 0 && (
@@ -1301,6 +1437,8 @@ export default function LiveApplicationForm() {
     </div>
   );
 
+  // the Equiti-style screens (personal details, contact, address, questionnaire): one question, back arrow and dots,
+  // one full-width button; the other screens (declarations, agreement, company…) keep their own look
   const form = (
     <form className="apply-form" onSubmit={next} noValidate>
       {alert && (
@@ -1309,15 +1447,17 @@ export default function LiveApplicationForm() {
         </p>
       )}
       <AnimatePresence mode="wait" custom={dir} initial={false}>
-        <motion.div key={SCREENS.indexOf(current)} className="ap-screen" custom={dir} variants={SCREEN_MOTION} initial="enter" animate="center" exit="exit" transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
-          {head}
+        <motion.div key={SCREENS.indexOf(current)} className={`ap-screen${current.eq ? ' eq-screen' : ''}`} custom={dir} variants={SCREEN_MOTION} initial="enter" animate="center" exit="exit" transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
+          {/* a questionnaire part draws its own top (back arrow, dots, intro) */}
+          {current.flow ? null : current.eq ? eqHead : head}
           {/* the shake restarts the screen's fields; a questionnaire part keeps its place (it shows its own errors) */}
           <div key={current.flow ? current.id : `s-${shake}`} className={shake && !current.flow ? 'ap-shake' : undefined}>
             {fieldsFor()}
           </div>
+          {current.eq && !current.flow && eqActions}
         </motion.div>
       </AnimatePresence>
-      {!current.flow && actions}
+      {!current.eq && actions}
       <ul className="ap-trust">
         <li>
           <LockIcon /> Encrypted and confidential

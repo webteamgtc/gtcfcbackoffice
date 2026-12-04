@@ -7,6 +7,7 @@ import mysql from 'mysql2/promise';
  * Tables: db/schema.sql (`npm run db:migrate`).
  */
 // reuse one pool across hot reloads in dev and across requests in prod
+const QUERY_TIMEOUT_MS = 15000;
 const globalForDb = globalThis;
 
 function createPool() {
@@ -23,7 +24,13 @@ function createPool() {
     dateStrings: ['DATE'], // DATE columns come back as 'YYYY-MM-DD', not shifted Date objects
     connectionLimit: 10,
     connectTimeout: 10000,
-    waitForConnections: true
+    waitForConnections: true,
+    // a connection left idle can be dropped silently by the network (a query on it then waits for ever): keep the
+    // sockets alive, and close idle ones early so the next request opens a fresh one
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
+    maxIdle: 0,
+    idleTimeout: 20000
   });
   // the RDS server runs on UTC+8: without this, TIMESTAMP columns (e.g. submittedAt's default) come back 8 hours off
   pool.pool.on('connection', (conn) => conn.query("SET time_zone = '+00:00'"));
@@ -44,7 +51,8 @@ export function getPool() {
 
 /** Runs a parameterised statement (`?` placeholders). SELECT → rows; INSERT/UPDATE/DELETE → result ({ insertId, affectedRows }). */
 export async function query(sql, params = []) {
-  const [rows] = await getPool().execute(sql, params);
+  // `timeout`: a query that gets no answer fails after 15 s (with an error in the log) instead of leaving the page waiting
+  const [rows] = await getPool().execute({ sql, timeout: QUERY_TIMEOUT_MS }, params);
   return rows;
 }
 

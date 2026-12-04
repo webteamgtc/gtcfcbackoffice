@@ -119,13 +119,11 @@ export const OPTIONS = {
 /** The liquid assets band that makes a client Professional on its own (Client Classification sheet). */
 export const PROFESSIONAL_ASSETS = '1,100,000 or more';
 
-/** Employment statuses asked about their work (industry, level, job title, employer, years of experience). */
+/** Employment statuses asked about their work (industry, level, job title, employer, years of experience). The employer is required. */
 export const asksWork = (v) => ['Employed', 'Self-Employed', 'Retired'].includes(v?.employment);
-/** Students skip previous employment too (straight to the financial profile). */
-export const asksPreviousEmployment = (v) => Boolean(v?.employment) && v.employment !== 'Student';
 /**
  * Students skip the whole "Financial and investment profile" part (income, liquid assets, initial deposit, source of
- * wealth, source of funds). Unemployed and homemakers skip the work questions and go straight to previous employment.
+ * wealth, source of funds). Unemployed and homemakers skip the work questions (only education and employment status are asked), and so do students.
  */
 export const asksFinancial = (v) => v?.employment !== 'Student';
 export const isPep = (v) => Boolean(v?.pepStatus) && v.pepStatus !== 'No';
@@ -268,7 +266,6 @@ export const EMPTY_APPLICATION = {
   occupation: '', // job title
   occupationOther: '',
   employer: '',
-  previousEmployment: '',
   experienceYears: '',
   // financial & investment profile
   income: '',
@@ -328,12 +325,12 @@ export const EMPTY_APPLICATION = {
 // which step each field belongs to — the form marks a step's fields as touched on "Next"
 export const STEP_FIELDS = {
   personal: ['lastName', 'firstName', 'dateOfBirth', 'country', 'nationality'],
-  contact: ['email', 'emailCode', 'phoneCountry', 'phone', 'phoneCode'],
+  contact: ['email', 'emailCode', 'phoneCountry', 'phone'],
   residence: ['flatNumber', 'buildingName', 'streetAddress', 'city'],
   identity: ['nationality', 'idType', 'idFront', 'idBack', 'idLastName', 'idFirstName', 'idNumber'],
   address: ['poaFile', 'poaCountry', 'postalCode', 'address', 'proofDate'],
   questionnaire: [
-    'education', 'employment', 'industry', 'industryOther', 'employmentLevel', 'employmentLevelOther', 'occupation', 'occupationOther', 'employer', 'previousEmployment',
+    'education', 'employment', 'industry', 'industryOther', 'employmentLevel', 'employmentLevelOther', 'occupation', 'occupationOther', 'employer',
     'experienceYears', 'income', 'liquidAssets', 'initialDeposit', 'sourceOfWealth', 'sourceOfWealthOther', 'sourceOfFunds', 'sourceOfFundsOther',
     'expertKnowledge', 'regulatedEmployment', 'investmentPurpose', 'investmentPurposeOther', 'investmentExperience', 'independentExperience',
     'usCitizen', 'taxResident', 'taxCountry', 'tin', 'pepStatus'
@@ -351,7 +348,7 @@ export const STEP_FIELDS = {
 /** Index of the first step that has one of `errors`' fields (-1 when none). */
 export const firstStepWithError = (errors) => STEPS.findIndex((s) => STEP_FIELDS[s.key].some((k) => errors[k]));
 
-const LIMITS = { phoneToken: 2000, emailToken: 2000, flatNumber: 50, buildingName: 150, streetAddress: 300, city: 100, regAddress: 300, repAddress: 300, address: 300, idNumber: 40, postalCode: 20, tin: 40, employer: 120, previousEmployment: 120, industryOther: 120, employmentLevelOther: 120, occupationOther: 120, sourceOfWealthOther: 200, sourceOfFundsOther: 200, investmentPurposeOther: 200 };
+const LIMITS = { phoneToken: 2000, emailToken: 2000, flatNumber: 50, buildingName: 150, streetAddress: 300, city: 100, regAddress: 300, repAddress: 300, address: 300, idNumber: 40, postalCode: 20, tin: 40, employer: 120, industryOther: 120, employmentLevelOther: 120, occupationOther: 120, sourceOfWealthOther: 200, sourceOfFundsOther: 200, investmentPurposeOther: 200 };
 
 /** Trimmed copy of the values (from a plain object or FormData). */
 export function readApplication(src) {
@@ -447,13 +444,14 @@ export function validateStep(key, v) {
   if (key === 'contact') {
     const mail = emailError(v.email);
     if (mail) e.email = mail;
-    // e-mail code: only asked for when the e-mail already has an application, which the server checks (actions/application.js)
+    // the e-mail is verified with a 6-digit code (POST /api/otp-smtp); the mobile is collected without a code
+    // (the WhatsApp code is switched off: phoneToken / phoneCode are no longer asked for)
+    if (!v.emailToken) e.emailCode = 'Send the code to your email first.';
+    else if (!/^\d{6}$/.test(v.emailCode)) e.emailCode = v.emailCode ? 'The code has 6 digits.' : 'Enter the 6-digit code we emailed you.';
     if (!countryByCode(v.phoneCountry)) e.phoneCountry = 'Choose the country code.';
     const digits = v.phone.replace(/\D/g, '');
     if (!digits) e.phone = 'Please enter your mobile number.';
     else if (digits.length < 5 || digits.length > 14) e.phone = 'Please enter a valid mobile number.';
-    if (!v.phoneToken) e.phoneCode = 'Send the code to your WhatsApp first.';
-    else if (!/^\d{6}$/.test(v.phoneCode)) e.phoneCode = v.phoneCode ? 'The code has 6 digits.' : 'Enter the 6-digit code we sent on WhatsApp.';
   }
   if (key === 'residence') {
     if (!v.flatNumber.trim()) e.flatNumber = 'Please enter your house or flat number.';
@@ -495,6 +493,7 @@ export function validateStep(key, v) {
       if (v.employmentLevel === 'Other') need(e, v, 'employmentLevelOther', 'Please describe your employment level.');
       oneOf(e, v, 'occupation', OPTIONS.occupation, 'Please choose your job title.');
       if (v.occupation === 'Other') need(e, v, 'occupationOther', 'Please enter your job title.');
+      need(e, v, 'employer', v.employment === 'Self-Employed' ? 'Please enter the name of your business.' : 'Please enter the name of your employer.');
       oneOf(e, v, 'experienceYears', OPTIONS.experienceYears, 'Please choose your years of working experience.');
     }
     // students skip this whole part
