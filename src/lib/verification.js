@@ -67,10 +67,11 @@ export async function verificationLink(applicationId, origin) {
   }
 
   const app = await queryOne(
-    'SELECT id, applicationReference, email, country, firstName, lastName, dateOfBirth, flatNumber, buildingName, streetAddress, city, address FROM client_applications WHERE id = ?',
+    'SELECT id, applicationReference, email, country, accountType, firstName, lastName, dateOfBirth, flatNumber, buildingName, streetAddress, city, address FROM client_applications WHERE id = ?',
     [applicationId]
   );
   if (!app) throw new Error(`No application ${applicationId}`);
+  const corporate = app.accountType === 'corporate';
   // the residential address the client gave (step 3), with their country: what the proof of address must show
   const fullAddress =
     [app.flatNumber, app.buildingName, app.streetAddress, app.city, countryByCode(app.country)?.name].filter(Boolean).join(', ') || app.address || countryByCode(app.country)?.name || '';
@@ -81,9 +82,10 @@ export async function verificationLink(applicationId, origin) {
     reference,
     email: app.email,
     country: app.country,
-    firstName: app.firstName,
-    lastName: app.lastName,
-    dob: app.dateOfBirth ? String(app.dateOfBirth).slice(0, 10) : '', // DATE columns come as YYYY-MM-DD
+    // a company's name and date of incorporation are not a person's: the ID shown is the authorised person's own
+    firstName: corporate ? '' : app.firstName,
+    lastName: corporate ? '' : app.lastName,
+    dob: !corporate && app.dateOfBirth ? String(app.dateOfBirth).slice(0, 10) : '', // DATE columns come as YYYY-MM-DD
     fullAddress,
     // in the iframe, back to a page that tells ours the client is done (Shufti can't reach localhost: polling does it)
     redirectUrl: local ? null : `${origin}/api/shufti/done`,

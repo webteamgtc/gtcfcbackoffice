@@ -32,7 +32,7 @@ import { VERIFY_ITEMS } from '@/lib/verificationConfig';
 import { checkContact, submitApplication, uploadApplicationFile } from '@/app/actions/application';
 import {
   AGREEMENT_TEXT, DECLARATIONS, EMPTY_APPLICATION, EMPTY_SHAREHOLDER, e164, ID_TYPES, MAX_SHAREHOLDERS, OPTIONS, STEPS, STEP_FIELDS, appropriateness, asksFinancial,
-  asksWork, classification, declarationText, firstStepWithError, isCorporate, needsBackSide, stepsFor, validateAll, validateStep
+  CORPORATE_ENABLED, asksWork, classification, declarationText, firstStepWithError, isCorporate, needsBackSide, stepsFor, validateAll, validateStep
 } from '@/lib/application';
 import { COUNTRIES, DEFAULT_COUNTRY, SELECTABLE_COUNTRIES, countryByCode } from '@/lib/countries';
 import { DOC_LABELS } from '@/lib/kyc';
@@ -79,11 +79,14 @@ const SCREENS = [
   },
   {
     id: 'personal-name', eq: true, step: stepOf('personal'), fields: ['firstName', 'lastName'], Icon: UserIcon, minutes: 1, cheer: 'Let’s get started', button: 'Confirm',
-    title: 'Tell us about you', text: 'Enter your names exactly as they appear on your passport or Emirates ID.'
+    title: 'Tell us about you', text: 'Enter your names exactly as they appear on your passport or Emirates ID.',
+    // a company has no first / last name: it is identified by its trade licence
+    forCorporate: { fields: ['companyName'], Icon: BuildingIcon, title: 'Tell us about your company', text: 'Enter the company name exactly as it appears on your trade licence.' }
   },
   {
     id: 'personal-dob', eq: true, step: stepOf('personal'), fields: ['dateOfBirth'], Icon: UserIcon, minutes: 1, cheer: 'Good progress', button: 'Confirm',
-    title: 'When were you born?', text: 'Your date of birth should match the one on your ID or passport.'
+    title: 'When were you born?', text: 'Your date of birth should match the one on your ID or passport.',
+    forCorporate: { fields: ['regDate'], Icon: BuildingIcon, title: 'When was your company incorporated?', text: 'Enter the date of incorporation shown on your trade licence.' }
   },
   {
     id: 'personal-nationality', eq: true, step: stepOf('personal'), fields: ['nationality'], Icon: GlobeIcon, minutes: 1, cheer: 'Good progress',
@@ -125,7 +128,7 @@ const SCREENS = [
   // corporate clients only (2.6–2.8)
   {
     id: 'company', step: stepOf('company'), part: 0, Icon: BuildingIcon, minutes: 2, title: 'Company details', text: 'The company exactly as it is registered.', cheer: 'Now your company',
-    fields: ['companyName', 'regNumber', 'regDate', 'regCountry', 'regCity', 'regPostalCode', 'regAddress', 'secondaryPhone']
+    fields: ['regNumber', 'regCountry', 'regCity', 'regPostalCode', 'regAddress', 'secondaryPhone']
   },
   {
     id: 'company-people', step: stepOf('company'), part: 1, Icon: UsersIcon, minutes: 2, title: 'Authorised person and shareholders', text: 'The person acting for the company, and any other shareholders.', cheer: 'Keep going',
@@ -138,7 +141,9 @@ const SCREENS = [
 const screensFor = (values) => {
   const keys = stepsFor(values).map((s) => s.key);
   // `when`: a screen that only applies to some answers (the financial profile is skipped by students)
-  return SCREENS.filter((s) => keys.includes(STEPS[s.step].key) && (!s.when || s.when(values)));
+  // `forCorporate`: the same screen worded and filled in for a company
+  const corporate = isCorporate(values);
+  return SCREENS.filter((s) => keys.includes(STEPS[s.step].key) && (!s.when || s.when(values)) && (CORPORATE_ENABLED || s.id !== 'personal-type')).map((s) => (corporate && s.forCorporate ? { ...s, ...s.forCorporate } : s));
 };
 const fieldsOf = (screen) => screen.fields ?? STEP_FIELDS[STEPS[screen.step].key];
 
@@ -273,6 +278,9 @@ export default function LiveApplicationForm() {
   };
 
   const screens = screensFor(values);
+  // how we address the client: a company by its name, a person by their first name
+  const corporate = isCorporate(values);
+  const firstWord = corporate ? values.companyName : values.firstName;
   // "part 2 of 3": counted among the screens this client really sees (a student skips the financial part)
   const partsOf = (step) => screens.filter((s) => s.step === step).length;
   const partNo = (s) => screens.filter((x) => x.step === s.step).indexOf(s);
@@ -471,7 +479,7 @@ export default function LiveApplicationForm() {
           <motion.span className="qn-reveal-icon" initial={{ scale: 0.4, rotate: -30, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ ...SPRING, delay: 0.1 }}>
             <SparkIcon />
           </motion.span>
-          <h3 className="qn-title">{values.firstName ? `Here’s your investor profile, ${values.firstName}` : 'Here’s your investor profile'}</h3>
+          <h3 className="qn-title">{firstWord ? `Here’s your investor profile, ${firstWord}` : 'Here’s your investor profile'}</h3>
           <p className="qn-help">Based on your answers. Please check it, then confirm the declarations below.</p>
         </div>
         <div className="qn-results apply-wide">
@@ -586,7 +594,7 @@ export default function LiveApplicationForm() {
       setTouched((t) => ({ ...t, ...Object.fromEntries(docs.map((d) => [d.k, true])) }));
       setServerErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !docs.some((d) => d.k === k))));
     };
-    const name = [values.firstName, values.lastName].filter(Boolean).join(' ');
+    const name = corporate ? values.companyName : [values.firstName, values.lastName].filter(Boolean).join(' ');
     const signedOn = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
     return (
       <div className="sign">
@@ -923,7 +931,7 @@ export default function LiveApplicationForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(
           ch === 'email'
-            ? { email: values.email.trim(), first_name: values.firstName.trim() }
+            ? { email: values.email.trim(), first_name: firstWord.trim() }
             : { phone: e164(values.phoneCountry, values.phone), locale: 'en' }
         )
       });
@@ -1231,6 +1239,9 @@ export default function LiveApplicationForm() {
       case 'personal-country':
         return <div className="apply-grid">{countryField('country', 'Country of residence', { wide: true, placeholder: 'Country of residence' })}</div>;
       case 'personal-name':
+        if (corporate) {
+          return <div className="apply-grid eq-stack">{textField('companyName', 'Company name', { icon: <BuildingIcon />, placeholder: 'As on the trade licence', autoComplete: 'organization', wide: true })}</div>;
+        }
         return (
           <div className="apply-grid eq-stack">
             {textField('firstName', 'First name', { placeholder: 'First name', autoComplete: 'given-name', wide: true })}
@@ -1238,6 +1249,9 @@ export default function LiveApplicationForm() {
           </div>
         );
       case 'personal-dob':
+        if (corporate) {
+          return <div className="apply-grid">{dateField('regDate', 'Date of incorporation', { initialView: `${new Date().getFullYear() - 5}-01-01`, hint: 'dd/mm/yyyy, as shown on the trade licence.' })}</div>;
+        }
         return <div className="apply-grid">{dateField('dateOfBirth', 'Date of birth', { initialView: `${new Date().getFullYear() - 30}-01-01`, hint: 'You must be 18 or older.' })}</div>;
       case 'personal-nationality':
         return <div className="apply-grid">{countryField('nationality', 'Nationality', { wide: true, placeholder: 'Select an option' })}</div>;
@@ -1334,9 +1348,7 @@ export default function LiveApplicationForm() {
       case 'company':
         return (
           <div className="apply-grid">
-            {textField('companyName', 'Company name', { icon: <BuildingIcon />, placeholder: 'As registered', autoComplete: 'organization', wide: true })}
             {textField('regNumber', 'Registration number', { placeholder: 'Registration number', autoComplete: 'off' })}
-            {dateField('regDate', 'Registration date', { initialView: `${new Date().getFullYear() - 5}-01-01` })}
             {countryField('regCountry', 'Registration country')}
             {textField('regCity', 'Registration city', { placeholder: 'City' })}
             {textField('regPostalCode', 'Postal code', { placeholder: 'Postal code' })}
@@ -1480,7 +1492,7 @@ export default function LiveApplicationForm() {
         </span>
         <h2>Application submitted</h2>
         <p>
-          Thank you, <span className="cap">{values.firstName}</span>. We’ve received your application. Please complete the identity verification below.
+          Thank you, <span className="cap">{firstWord}</span>. We’ve received your application. Please complete the identity verification below.
         </p>
         <p className="apply-ref">
           Reference <strong>{done.reference}</strong>

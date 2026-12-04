@@ -218,9 +218,10 @@ export async function submitApplication(input) {
     const row = {
       // 2.1 personal information
       accountType: v.accountType,
-      firstName: v.firstName,
-      lastName: v.lastName,
-      dateOfBirth: v.dateOfBirth,
+      // a company is kept under its name (first name column, no last name) and its date of incorporation (date column)
+      firstName: corporate ? v.companyName : v.firstName,
+      lastName: corporate ? '' : v.lastName,
+      dateOfBirth: corporate ? v.regDate : v.dateOfBirth,
       country: v.country,
       nationality: v.nationality,
       partnerCode: v.partnerCode || null,
@@ -341,14 +342,14 @@ export async function submitApplication(input) {
   // the signed copies of the agreements (name, signature and date filled in) go to OSS; their keys are kept with the
   // agreements. Not fatal: without them, a copy is made when the account is opened (src/lib/accountOpening.js)
   try {
-    const signed = await storeSignedAgreements({ applicationId: id, agreements: signedAgreements, name: `${v.firstName} ${v.lastName}`, email: v.email, reference });
+    const signed = await storeSignedAgreements({ applicationId: id, agreements: signedAgreements, name: corporate ? v.companyName : `${v.firstName} ${v.lastName}`, email: v.email, reference });
     if (signed.some((a) => a.file)) await query('UPDATE client_applications SET agreements = ? WHERE id = ?', [JSON.stringify(signed), id]);
   } catch (err) {
     console.error('[application] signed agreements:', err?.message || err);
   }
 
   // signed in from here on: the identity verification that follows (actions/verification.js) is tied to this client
-  await createSession({ id: String(id), name: `${v.firstName} ${v.lastName}` });
+  await createSession({ id: String(id), name: corporate ? v.companyName : `${v.firstName} ${v.lastName}` });
 
   return { ok: true, reference };
 }

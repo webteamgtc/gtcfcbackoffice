@@ -132,7 +132,8 @@ export async function createVerification({ reference, email, country, language =
           }
         }
       : {}),
-    ...(process.env.SHUFTI_AML === 'true' ? { background_checks: { name: { first_name: firstName ?? '', last_name: lastName ?? '' }, dob: dob ?? '' } } : {})
+    // the AML screening needs a person's name and date of birth (not asked for a company)
+    ...(process.env.SHUFTI_AML === 'true' && dob ? { background_checks: { name: { first_name: firstName ?? '', last_name: lastName ?? '' }, dob: dob ?? '' } } : {})
   };
   const data = await post('/', payload);
   if (!data.verification_url) throw new ShuftiError(`Shufti did not return a verification link (event ${data.event})`, { data });
