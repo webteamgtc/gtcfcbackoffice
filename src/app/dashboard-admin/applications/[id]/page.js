@@ -204,9 +204,18 @@ export default async function ApplicationPage({ params }) {
       <div className="ad-cols">
         <div className="ad-col">
           <Section title="Personal information">
-            <Field label="First name">{text(app.firstName)}</Field>
-            <Field label="Last name">{text(app.lastName)}</Field>
-            <Field label="Date of birth">{dateOnly(app.dateOfBirth)}</Field>
+            {corporate ? (
+              <>
+                <Field label="Company name">{text(app.firstName)}</Field>
+                <Field label="Date of incorporation">{dateOnly(app.dateOfBirth)}</Field>
+              </>
+            ) : (
+              <>
+                <Field label="First name">{text(app.firstName)}</Field>
+                <Field label="Last name">{text(app.lastName)}</Field>
+                <Field label="Date of birth">{dateOnly(app.dateOfBirth)}</Field>
+              </>
+            )}
             <Field label="Country of residence">{countryLabel(app.country)}</Field>
             <Field label="Nationality">{countryLabel(app.nationality)}</Field>
             <Field label="Partner code">{text(app.partnerCode)}</Field>

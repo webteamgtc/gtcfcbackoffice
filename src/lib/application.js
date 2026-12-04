@@ -37,6 +37,8 @@ export const STEPS = [
  */
 export const HIDDEN_STEPS = ['identity', 'address'];
 export const ACCOUNT_TYPES = ['individual', 'corporate'];
+/** false = individual accounts only: the "Who is this account for?" screen is not shown (set true to offer company accounts again). */
+export const CORPORATE_ENABLED = false;
 export const isCorporate = (v) => v?.accountType === 'corporate';
 /** The steps this client goes through. */
 export const stepsFor = (v) => STEPS.filter((s) => !HIDDEN_STEPS.includes(s.key) && (!s.corporate || isCorporate(v)));
@@ -324,7 +326,7 @@ export const EMPTY_APPLICATION = {
 
 // which step each field belongs to — the form marks a step's fields as touched on "Next"
 export const STEP_FIELDS = {
-  personal: ['lastName', 'firstName', 'dateOfBirth', 'country', 'nationality'],
+  personal: ['lastName', 'firstName', 'dateOfBirth', 'companyName', 'regDate', 'country', 'nationality'],
   contact: ['email', 'emailCode', 'phoneCountry', 'phone'],
   residence: ['flatNumber', 'buildingName', 'streetAddress', 'city'],
   identity: ['nationality', 'idType', 'idFront', 'idBack', 'idLastName', 'idFirstName', 'idNumber'],
@@ -338,7 +340,7 @@ export const STEP_FIELDS = {
   declarations: DECLARATIONS.map((d) => d.key),
   agreement: ['agreement1', 'agreement2'],
   company: [
-    'companyName', 'regNumber', 'regDate', 'regCountry', 'regCity', 'regPostalCode', 'regAddress', 'secondaryPhone',
+    'regNumber', 'regCountry', 'regCity', 'regPostalCode', 'regAddress', 'secondaryPhone',
     'repName', 'repPassport', 'repNationality', 'repRatio', 'repAddress', 'repEmail', 'repPhone', 'repOccupation', 'shareholders'
   ],
   license: ['licenseCompanyName', 'licenseRegNumber', 'licenseFile'],
@@ -348,7 +350,7 @@ export const STEP_FIELDS = {
 /** Index of the first step that has one of `errors`' fields (-1 when none). */
 export const firstStepWithError = (errors) => STEPS.findIndex((s) => STEP_FIELDS[s.key].some((k) => errors[k]));
 
-const LIMITS = { phoneToken: 2000, emailToken: 2000, flatNumber: 50, buildingName: 150, streetAddress: 300, city: 100, regAddress: 300, repAddress: 300, address: 300, idNumber: 40, postalCode: 20, tin: 40, employer: 120, industryOther: 120, employmentLevelOther: 120, occupationOther: 120, sourceOfWealthOther: 200, sourceOfFundsOther: 200, investmentPurposeOther: 200 };
+const LIMITS = { companyName: 150, phoneToken: 2000, emailToken: 2000, flatNumber: 50, buildingName: 150, streetAddress: 300, city: 100, regAddress: 300, repAddress: 300, address: 300, idNumber: 40, postalCode: 20, tin: 40, employer: 120, industryOther: 120, employmentLevelOther: 120, occupationOther: 120, sourceOfWealthOther: 200, sourceOfFundsOther: 200, investmentPurposeOther: 200 };
 
 /** Trimmed copy of the values (from a plain object or FormData). */
 export function readApplication(src) {
@@ -365,7 +367,7 @@ export function readApplication(src) {
   out.phone = out.phone.replace(/\D/g, '').replace(/^0+/, ''); // national number without a leading trunk 0
   out.phoneCode = out.phoneCode.replace(/\D/g, '').slice(0, 6);
   out.emailCode = out.emailCode.replace(/\D/g, '').slice(0, 6);
-  if (!ACCOUNT_TYPES.includes(out.accountType)) out.accountType = 'individual';
+  if (!CORPORATE_ENABLED || !ACCOUNT_TYPES.includes(out.accountType)) out.accountType = 'individual';
   for (const k of ['secondaryPhone', 'repPhone']) out[k] = out[k].replace(/[^\d+\s-]/g, '');
   out.repEmail = out.repEmail.toLowerCase();
   return out;
@@ -430,14 +432,21 @@ const countryError = (code, missing) => {
 export function validateStep(key, v) {
   const e = {};
   if (key === 'personal') {
-    if (!v.firstName.trim()) e.firstName = 'Please enter your given name.';
-    else if (!LETTERS_RE.test(v.firstName.trim())) e.firstName = 'Use letters only.';
-    if (!v.lastName.trim()) e.lastName = 'Please enter your surname.';
-    else if (!LETTERS_RE.test(v.lastName.trim())) e.lastName = 'Use letters only.';
-    if (!DATE_RE.test(v.dateOfBirth)) e.dateOfBirth = 'Please enter your date of birth.';
-    else if (v.dateOfBirth > today()) e.dateOfBirth = 'Date of birth cannot be in the future.';
-    else if (ageOn(v.dateOfBirth) < 18) e.dateOfBirth = 'You must be at least 18 years old.';
-    else if (ageOn(v.dateOfBirth) > 120) e.dateOfBirth = 'Please check your date of birth.';
+    if (isCorporate(v)) {
+      // a company has no first / last name or date of birth: it is named and dated by its trade licence
+      need(e, v, 'companyName', 'Please enter the company name as it appears on the trade licence.');
+      if (!DATE_RE.test(v.regDate)) e.regDate = 'Please enter the date of incorporation.';
+      else if (v.regDate > today()) e.regDate = 'The date of incorporation cannot be in the future.';
+    } else {
+      if (!v.firstName.trim()) e.firstName = 'Please enter your given name.';
+      else if (!LETTERS_RE.test(v.firstName.trim())) e.firstName = 'Use letters only.';
+      if (!v.lastName.trim()) e.lastName = 'Please enter your surname.';
+      else if (!LETTERS_RE.test(v.lastName.trim())) e.lastName = 'Use letters only.';
+      if (!DATE_RE.test(v.dateOfBirth)) e.dateOfBirth = 'Please enter your date of birth.';
+      else if (v.dateOfBirth > today()) e.dateOfBirth = 'Date of birth cannot be in the future.';
+      else if (ageOn(v.dateOfBirth) < 18) e.dateOfBirth = 'You must be at least 18 years old.';
+      else if (ageOn(v.dateOfBirth) > 120) e.dateOfBirth = 'Please check your date of birth.';
+    }
     { const m = countryError(v.country, 'Please choose your country of residence.'); if (m) e.country = m; }
     { const m = countryError(v.nationality, 'Please choose your nationality.'); if (m) e.nationality = m; }
   }
@@ -532,10 +541,8 @@ export function validateStep(key, v) {
     else if (BRAND.agreements[1]?.url && !v.agreement2Read) e.agreement2 = READ_FIRST;
   }
   if (key === 'company') {
-    need(e, v, 'companyName', 'Please enter the company name.');
+    // the company name and the date of incorporation are asked on the first two screens
     need(e, v, 'regNumber', 'Please enter the registration number.');
-    if (!DATE_RE.test(v.regDate)) e.regDate = 'Please enter the registration date.';
-    else if (v.regDate > today()) e.regDate = 'The date cannot be in the future.';
     { const m = countryError(v.regCountry, 'Please choose the registration country.'); if (m) e.regCountry = m; }
     need(e, v, 'regCity', 'Please enter the registration city.');
     if (!v.regPostalCode.trim()) e.regPostalCode = 'Please enter the postal code.';
